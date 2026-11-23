@@ -1,0 +1,117 @@
+# SpeakCamp — Build Roadmap
+
+> The agent works **top to bottom**. Tick `[x]` when a task meets the Definition of Done (GEMINI.md §8).
+> Stop at the end of each phase and report to the user.
+
+---
+
+## Phase 0 — Foundation
+- [x] Init Next.js 15 + TS strict + pnpm + ESLint + Prettier; scripts `dev, lint, typecheck, test, e2e, db:types`
+- [x] Tailwind v4 + `src/styles/tokens.css` (midnight + daybreak themes) mapped to `@theme`; fonts (Space Grotesk, Inter, JetBrains Mono)
+- [x] shadcn/ui init + base components restyled with tokens (Button, Card, Badge, Input, Tabs, Dialog, Sheet, Tooltip, Skeleton, Toast)
+- [x] App shell: Sidebar (desktop), BottomNav (mobile), Topbar (greeting + date placeholder, points chip, level chip, bell, avatar)
+- [x] `/design` dev-only page showcasing every token and component (living style guide)
+- [x] Vitest + Playwright configured with one passing test each
+- [x] `docs/CHANGELOG.md` created
+- **Demo:** empty shell navigates between placeholder pages in both themes.
+
+## Phase 1 — Auth, Profile, Time
+- [ ] Supabase project connection (ask user for keys), `lib/supabase/{server,client,middleware}`
+- [ ] Migration `0001_init.sql`: profiles, user_stats, `handle_new_user` trigger; RLS
+- [ ] Login / signup (email + Google), password reset, auth middleware guard
+- [ ] Onboarding (name, level, daily goal, timezone auto-detect, reminder time)
+- [ ] `lib/date/tz.ts`: `getLocalToday(tz)`, greeting by hour, formatters (+ tests)
+- [ ] Profile page (edit fields, theme switch free themes, filler list, long-pause threshold)
+- **Demo:** sign up → onboarding → Today shell shows "Good evening, <name>" + correct local date.
+
+## Phase 2 — Camps
+- [ ] Migration: camps, camp_exercises, camp_goals; RLS
+- [ ] Zod schemas for camp + per-exercise settings
+- [ ] `lib/date/camp-days.ts`: days ↔ date-range calc, weekday filter, "Day X of N", status by date (+ tests)
+- [ ] Camp wizard (5 steps) with live summary
+- [ ] Camps list (tabs: Active · Scheduled · Completed · All), camp cards with ring
+- [ ] Camp detail page (header + ring, DayGrid, settings, goals, edit/pause/end/duplicate)
+- **Demo:** create a 30-day camp with Shadowing + Repeat Talk, metrics & goals; see it listed and detailed.
+
+## Phase 3 — Today page
+- [ ] `StreakCard` (big streak number + total practice days in same card) + `QuoteCard` side by side (5/12 + 7/12)
+- [ ] Quotes seed + daily rotation
+- [ ] `ProgressRing` + Current camp card (most recent active camp)
+- [ ] Today's tasks generator (`features/today/lib/tasks.ts`) + checklist UI with Start buttons
+- [ ] Quick start buttons; empty state without camps
+- [ ] **No charts on Today**
+- **Demo:** Today shows streak hero, quote, camp ring, today's tasks.
+
+## Phase 4 — Recording & Evaluation core
+- [ ] `Recorder` component + `recorder-store` (MediaRecorder, webm/mp4 fallback, waveform, level meter)
+- [ ] `lib/audio/vad.ts` pause detection (+ tests with synthetic signals)
+- [ ] `lib/audio/idb-queue.ts` offline-safe upload queue
+- [ ] Migration: practice_sessions, recordings, metric_results; private `recordings` bucket + policies
+- [ ] `/api/recordings/upload`
+- [ ] `lib/ai/models.ts`, `gemini.ts`, STT provider (Gemini verbatim), analysis prompt + JSON schema + Zod
+- [ ] `lib/metrics/*` all core + extended formulas from `04_METRICS.md` (+ unit tests for each)
+- [ ] `/api/analyze/[recordingId]` pipeline with staged status
+- [ ] `TranscriptView` with highlight layers + legend
+- [ ] Session results page `/sessions/[id]` + `ComfortPicker`
+- **Demo:** record 1 minute of free talk → see transcript with fillers/pauses/grammar highlights and all metrics.
+
+## Phase 5 — Repeat Talk
+- [ ] Migration: categories, topics; seed 14 categories × ≥ 10 topics
+- [ ] Repeat Talk home: category tabs, create custom category/topic
+- [ ] Session focus mode: topic picker, prep timer, `RoundStepper`, `Countdown`, live captions preview (Web Speech API where available), break screens
+- [ ] Patterns: 4/3/2, 3/2/1, 4/3/2/1, 2/1.5/1, custom
+- [ ] Results: `ResultsTable` per round + RT metrics (gain, pause/filler reduction, content retention) + AI feedback
+- [ ] Category page: history list with audio playback, category charts, **Retest myself** with side-by-side comparison
+- [ ] Link sessions to camp tasks (marks task done)
+- **Demo:** full 4/3/2 session about "Travel", results, then retest.
+
+## Phase 6 — Shadowing
+- [ ] Migration: videos, ai_clips, ai_usage; `ai-audio` bucket
+- [ ] Library page: CEFR tabs A1–C2, category filter, search, practiced checkmarks
+- [ ] "Add video" form (YouTube URL → oEmbed metadata, level, category, accent, transcript paste). **Never invent video IDs.**
+- [ ] `YouTubePlayer` (IFrame API): speed, A-B loop, sentence repeat, transcript sync
+- [ ] `ShadowTimer` (sticky, autosave every 15 s, counts toward camp daily minutes)
+- [ ] Optional mic recording while shadowing → shadowing metrics (accuracy, completeness, pace match)
+- [ ] AI 1-minute voice: topic + level + voice → script → TTS → player with highlighted transcript; daily quota
+- **Demo:** shadow a video for 10 minutes with the timer; generate an AI B1 clip about "Job interviews" and shadow it.
+
+## Phase 7 — Progress page
+- [ ] `MetricChart` (area/bar/scale variants, range toggle, goal line, PB star, delta, tooltip, empty state)
+- [ ] KPI row: Camps completed (**single number**), practice minutes, sessions, level
+- [ ] Current camp section: `ProgressRing` + `CampProgressLine` + camp switcher (**no chapters**)
+- [ ] Charts grid **max 3 per row**: WPM, long pauses/min, fillers/min, comfort, grammar, pronunciation, structure, shadowing min/day, RT fluency gain
+- [ ] Goals panel; Heatmap
+- [ ] Camp detail reuses `MetricChart` scoped to camp
+- **Demo:** after several sessions, Progress shows interactive charts with goals.
+
+## Phase 8 — Streak, Points, Levels, Shop
+- [ ] Migration: points_ledger, shop_items, user_inventory; `award_points` + `refresh_streak` SQL functions
+- [ ] Streak logic (tz-aware, min minutes, freezes, milestones) (+ tests)
+- [ ] Points rules engine (`features/gamification/points.ts`) wired into session completion, goals, PBs, camp completion
+- [ ] Level curve + titles + `LevelUpModal` (confetti, reduced-motion safe)
+- [ ] Shop page (themes with live `ThemePreview`, power-ups, AI credits, cosmetics), purchase flow, inventory, equip theme
+- [ ] Additional skins: forest, ocean, sakura, neon-night, desert-sun
+- **Demo:** earn points, level up, buy and equip a skin, buy a streak freeze.
+
+## Phase 9 — Fix Your Mistakes
+- [ ] Migration: mistakes, mistake_occurrences, drill_attempts
+- [ ] Mistake extraction & grouping from analysis
+- [ ] Fix Mistakes page: ranked problems (frequency × recency), filters by type
+- [ ] Drill page: explanation, examples, user's past errors, 5–10 AI-generated spoken drill items evaluated by AI
+- [ ] Mastery logic + points
+- **Demo:** pick "Subject–verb agreement", complete drill, see status move to practicing/mastered.
+
+## Phase 10 — Notifications & PWA
+- [ ] Migration: notifications, push_subscriptions
+- [ ] In-app notification center + bell badge
+- [ ] PWA manifest, service worker, install prompt
+- [ ] Web Push opt-in + VAPID; cron routes (reminders, streak-at-risk, camp events, weekly summary)
+- [ ] Notification preferences + quiet hours
+- **Demo:** receive a push reminder at the configured time.
+
+## Phase 11 — Polish & Ship
+- [ ] Pronunciation via Azure provider (if key) with scripted mode for shadowing
+- [ ] History page with filters; data export (JSON) + delete account
+- [ ] Camp completion summary (before/after comparison)
+- [ ] Accessibility audit, Lighthouse ≥ 90, e2e smoke tests for main flows
+- [ ] Deploy to Vercel; README deploy section

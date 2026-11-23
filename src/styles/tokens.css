@@ -1,0 +1,149 @@
+/* SpeakCamp Design Tokens — docs/02_DESIGN_SYSTEM.md
+ * All component colors, radii, elevation, and glow derive from these CSS variables.
+ * Shop skins override only these tokens under [data-theme="<name>"].
+ */
+
+:root,
+[data-theme="midnight"] {
+  color-scheme: dark;
+
+  /* Core surfaces & text */
+  --bg: #0b0f1a;
+  --bg-subtle: #0f1424;
+  --surface: #151b2e;
+  --surface-2: #1c2440;
+  --border: #26304f;
+  --text: #f3f5fb;
+  --text-muted: #9aa3bf;
+  --text-faint: #5f6987;
+
+  /* Brand & semantic accents */
+  --primary: #ff7a45;
+  --primary-hover: #ff8f61;
+  --primary-fg: #1a0e08;
+  --primary-soft: rgba(255, 122, 69, 0.14);
+
+  --accent: #3ddc97;
+  --accent-soft: rgba(61, 220, 151, 0.14);
+
+  --warning: #ffc24b;
+  --warning-soft: rgba(255, 194, 75, 0.14);
+
+  --danger: #ff5c7a;
+  --danger-soft: rgba(255, 92, 122, 0.14);
+
+  --info: #5aa9ff;
+  --info-soft: rgba(90, 169, 255, 0.14);
+
+  --ring-track: #232b47;
+  --focus: #ffb38f;
+
+  /* Metric colors (dark) */
+  --m-wpm: #5aa9ff;
+  --m-pauses: #a58bff;
+  --m-fillers: #ffc24b;
+  --m-comfort: #ff7eb6;
+  --m-grammar: #3ddc97;
+  --m-pron: #3fd0e0;
+  --m-structure: #c3e86a;
+  --m-shadow: #ff9f6b;
+  --m-lexical: #f59bff;
+
+  /* CEFR level colors */
+  --cefr-a1: #7bd389;
+  --cefr-a2: #3ddc97;
+  --cefr-b1: #5aa9ff;
+  --cefr-b2: #7c83ff;
+  --cefr-c1: #c17bff;
+  --cefr-c2: #ff7eb6;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+
+  /* Elevation & atmospheric glow */
+  --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --modal-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  --hero-glow: radial-gradient(120% 120% at 0% 0%, var(--primary-soft), transparent 60%);
+  --brand-gradient: linear-gradient(135deg, var(--primary), var(--warning));
+  --avatar-gradient: linear-gradient(135deg, var(--m-wpm), var(--m-pauses));
+  --overlay-scrim: rgba(7, 10, 18, 0.72);
+
+  /* Motion */
+  --duration-fast: 150ms;
+  --duration-base: 250ms;
+  --duration-slow: 600ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+[data-theme="daybreak"] {
+  color-scheme: light;
+
+  /* Core surfaces & text */
+  --bg: #faf7f2;
+  --bg-subtle: #f3eee6;
+  --surface: #ffffff;
+  --surface-2: #f6f2ec;
+  --border: #e7e0d5;
+  --text: #1b1f2a;
+  --text-muted: #5d6475;
+  --text-faint: #9ca1ae;
+
+  /* Brand & semantic accents */
+  --primary: #f0612e;
+  --primary-hover: #e2531f;
+  --primary-fg: #ffffff;
+  --primary-soft: rgba(240, 97, 46, 0.1);
+
+  --accent: #16a36b;
+  --accent-soft: rgba(22, 163, 107, 0.12);
+
+  --warning: #d99a0b;
+  --warning-soft: rgba(217, 154, 11, 0.12);
+
+  --danger: #e11d48;
+  --danger-soft: rgba(225, 29, 72, 0.1);
+
+  --info: #2f7fe0;
+  --info-soft: rgba(47, 127, 224, 0.12);
+
+  --ring-track: #ece6dc;
+  --focus: #f0612e;
+
+  /* Metric colors (light) */
+  --m-wpm: #2f7fe0;
+  --m-pauses: #7457e8;
+  --m-fillers: #d99a0b;
+  --m-comfort: #e0478b;
+  --m-grammar: #16a36b;
+  --m-pron: #0e9fb0;
+  --m-structure: #7fa81e;
+  --m-shadow: #e9733a;
+  --m-lexical: #b44cc4;
+
+  /* CEFR level colors (contrast-tuned for light mode) */
+  --cefr-a1: #2f8f46;
+  --cefr-a2: #16a36b;
+  --cefr-b1: #2f7fe0;
+  --cefr-b2: #5860e6;
+  --cefr-c1: #9345db;
+  --cefr-c2: #d43b7e;
+
+  /* Elevation */
+  --card-shadow: 0 1px 2px rgba(20, 20, 40, 0.06), 0 8px 24px rgba(20, 20, 40, 0.06);
+  --modal-shadow: 0 24px 60px rgba(20, 20, 40, 0.18);
+  --overlay-scrim: rgba(27, 31, 42, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

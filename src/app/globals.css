@@ -1,0 +1,115 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+@theme inline {
+  /* Semantic colors */
+  --color-bg: var(--bg);
+  --color-bg-subtle: var(--bg-subtle);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-text-faint: var(--text-faint);
+
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
+  --color-primary-soft: var(--primary-soft);
+
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+
+  --color-ring-track: var(--ring-track);
+  --color-focus: var(--focus);
+
+  /* Metric colors */
+  --color-m-wpm: var(--m-wpm);
+  --color-m-pauses: var(--m-pauses);
+  --color-m-fillers: var(--m-fillers);
+  --color-m-comfort: var(--m-comfort);
+  --color-m-grammar: var(--m-grammar);
+  --color-m-pron: var(--m-pron);
+  --color-m-structure: var(--m-structure);
+  --color-m-shadow: var(--m-shadow);
+  --color-m-lexical: var(--m-lexical);
+
+  /* CEFR colors */
+  --color-cefr-a1: var(--cefr-a1);
+  --color-cefr-a2: var(--cefr-a2);
+  --color-cefr-b1: var(--cefr-b1);
+  --color-cefr-b2: var(--cefr-b2);
+  --color-cefr-c1: var(--cefr-c1);
+  --color-cefr-c2: var(--cefr-c2);
+
+  /* Typography */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    background-color: var(--bg);
+    color: var(--text);
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    transition:
+      background-color var(--duration-base) var(--ease-out),
+      color var(--duration-base) var(--ease-out);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+/* Display numeral utility (Space Grotesk + tabular numerals) */
+.font-num {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.shadow-card {
+  box-shadow: var(--card-shadow);
+}
+
+.shadow-modal {
+  box-shadow: var(--modal-shadow);
+}
+
+.bg-hero-glow {
+  background-image: var(--hero-glow);
+}
+
+.bg-brand-gradient {
+  background-image: var(--brand-gradient);
+}
+
+.bg-avatar-gradient {
+  background-image: var(--avatar-gradient);
+}
