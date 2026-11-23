@@ -16,3 +16,9 @@ All notable changes are recorded here by the agent (one line per completed roadm
 - feat(onboarding): build 4-step onboarding wizard (name, CEFR level, daily goal, auto-detected timezone & reminder)
 - feat(time): add timezone-aware date/greeting utilities in `src/lib/date/tz.ts` with unit tests and wire into Topbar
 - feat(profile): build Profile & Settings page (stats summary, timezone, theme skin switcher, filler list editor, long-pause threshold, account actions)
+- feat(db): add `0002_camps.sql` migration for `camps`, `camp_exercises`, and `camp_goals` with RLS policies, indexes, and regenerated TypeScript types
+- feat(camps): add camp constants, metric catalog, and Zod validation schemas for camps and per-exercise settings with unit tests
+- feat(time): implement `src/lib/date/camp-days.ts` for days ↔ date-range math, weekday filtering, "Day X of N" progress, status resolution, and DayGrid builder (+ tests)
+- feat(camps): build 5-step Camp creation/edit wizard with live summary sidebar (`/camps/new` and `/camps/[campId]/edit`)
+- feat(camps): build Camps list page with Active/Scheduled/Completed/All tabs, `ProgressRing` camp cards, and empty/loading/error states
+- feat(camps): build Camp detail page with header `ProgressRing`, `DayGrid` calendar, exercise settings, tracked goals, and edit/pause/end/duplicate/delete actions

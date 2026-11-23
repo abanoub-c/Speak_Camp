@@ -64,7 +64,7 @@ function LevelBadge({ level, className, style, ...props }: LevelBadgeProps) {
   );
 }
 
-export type CampStatus = "draft" | "scheduled" | "active" | "completed" | "abandoned";
+export type CampStatus = "draft" | "scheduled" | "active" | "paused" | "completed" | "abandoned";
 
 const STATUS_CONFIG: Record<
   CampStatus,
@@ -73,6 +73,7 @@ const STATUS_CONFIG: Record<
   draft: { label: "Draft", variant: "default" },
   scheduled: { label: "Scheduled", variant: "info" },
   active: { label: "Active", variant: "green", dot: true },
+  paused: { label: "Paused", variant: "warning", dot: true },
   completed: { label: "Completed", variant: "ember" },
   abandoned: { label: "Ended early", variant: "danger" },
 };

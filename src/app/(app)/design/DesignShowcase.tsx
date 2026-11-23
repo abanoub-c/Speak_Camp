@@ -79,7 +79,14 @@ const METRIC_ITEMS: { key: MetricTokenKey; label: string; token: string }[] = [
 ];
 
 const CEFR_LEVELS: CefrLevel[] = ["A1", "A2", "B1", "B2", "C1", "C2"];
-const CAMP_STATUSES: CampStatus[] = ["draft", "scheduled", "active", "completed", "abandoned"];
+const CAMP_STATUSES: CampStatus[] = [
+  "draft",
+  "scheduled",
+  "active",
+  "paused",
+  "completed",
+  "abandoned",
+];
 
 export function DesignShowcase() {
   const { theme, setTheme } = useTheme();

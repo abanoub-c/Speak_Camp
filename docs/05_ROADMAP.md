@@ -25,12 +25,12 @@
 - **Demo:** sign up → onboarding → Today shell shows "Good evening, <name>" + correct local date.
 
 ## Phase 2 — Camps
-- [ ] Migration: camps, camp_exercises, camp_goals; RLS
-- [ ] Zod schemas for camp + per-exercise settings
-- [ ] `lib/date/camp-days.ts`: days ↔ date-range calc, weekday filter, "Day X of N", status by date (+ tests)
-- [ ] Camp wizard (5 steps) with live summary
-- [ ] Camps list (tabs: Active · Scheduled · Completed · All), camp cards with ring
-- [ ] Camp detail page (header + ring, DayGrid, settings, goals, edit/pause/end/duplicate)
+- [x] Migration: camps, camp_exercises, camp_goals; RLS
+- [x] Zod schemas for camp + per-exercise settings
+- [x] `lib/date/camp-days.ts`: days ↔ date-range calc, weekday filter, "Day X of N", status by date (+ tests)
+- [x] Camp wizard (5 steps) with live summary
+- [x] Camps list (tabs: Active · Scheduled · Completed · All), camp cards with ring
+- [x] Camp detail page (header + ring, DayGrid, settings, goals, edit/pause/end/duplicate)
 - **Demo:** create a 30-day camp with Shadowing + Repeat Talk, metrics & goals; see it listed and detailed.
 
 ## Phase 3 — Today page

@@ -207,3 +207,105 @@ export function getInitials(displayName: string, email?: string | null): string 
   }
   return source.slice(0, 2).toUpperCase();
 }
+
+export const CAMP_STATUSES = [
+  "draft",
+  "scheduled",
+  "active",
+  "paused",
+  "completed",
+  "abandoned",
+] as const;
+export type CampStatus = (typeof CAMP_STATUSES)[number];
+
+export const CAMP_COLOR_KEYS = [
+  "ember",
+  "trail",
+  "sky",
+  "violet",
+  "amber",
+  "rose",
+  "cyan",
+] as const;
+export type CampColorKey = (typeof CAMP_COLOR_KEYS)[number];
+
+export const CAMP_EXERCISE_TYPES = ["shadowing", "repeat_talk"] as const;
+export type CampExerciseType = (typeof CAMP_EXERCISE_TYPES)[number];
+
+export const GOAL_DIRECTIONS = ["gte", "lte"] as const;
+export type GoalDirection = (typeof GOAL_DIRECTIONS)[number];
+
+export const SHADOWING_SOURCES = ["library", "ai", "both"] as const;
+export type ShadowingSource = (typeof SHADOWING_SOURCES)[number];
+
+export const REPEAT_TALK_TOPIC_MODES = ["random", "pick", "weekly"] as const;
+export type RepeatTalkTopicMode = (typeof REPEAT_TALK_TOPIC_MODES)[number];
+
+export const REPEAT_TALK_PREP_OPTIONS = [0, 30, 60] as const;
+export type RepeatTalkPrepSeconds = (typeof REPEAT_TALK_PREP_OPTIONS)[number];
+
+export interface ShadowingSettings {
+  dailyMinutes: number;
+  levels: CefrLevel[];
+  categories: string[];
+  source: ShadowingSource;
+  repetitionsPerClip: number;
+}
+
+export interface RepeatTalkSettings {
+  pattern: number[];
+  categoryIds: string[];
+  sessionsPerDay: number;
+  topicMode: RepeatTalkTopicMode;
+  prepSeconds: RepeatTalkPrepSeconds;
+}
+
+export type CampExercise =
+  | {
+      id: string;
+      camp_id: string;
+      exercise_type: "shadowing";
+      settings: ShadowingSettings;
+      sort_order: number;
+    }
+  | {
+      id: string;
+      camp_id: string;
+      exercise_type: "repeat_talk";
+      settings: RepeatTalkSettings;
+      sort_order: number;
+    };
+
+export interface CampGoal {
+  id: string;
+  camp_id: string;
+  metric_key: string;
+  target: number | null;
+  direction: GoalDirection;
+  achieved_at: string | null;
+}
+
+export interface Camp {
+  id: string;
+  user_id: string;
+  name: string;
+  emoji: string;
+  color: CampColorKey;
+  description: string;
+  start_date: string;
+  end_date: string;
+  num_days: number;
+  practice_weekdays: number[];
+  reminder_time: string | null;
+  status: CampStatus;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CampWithDetails extends Camp {
+  /** Effective status resolved against the user's local today date. */
+  effective_status: CampStatus;
+  exercises: CampExercise[];
+  goals: CampGoal[];
+}

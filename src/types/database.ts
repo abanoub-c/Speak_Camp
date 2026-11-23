@@ -6,121 +6,255 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
-export interface Database {
+export type Database = {
+  __InternalSupabase: {
+    PostgrestVersion: "14.18";
+  };
   public: {
     Tables: {
+      camp_exercises: {
+        Row: {
+          camp_id: string;
+          created_at: string;
+          exercise_type: string;
+          id: string;
+          settings: Json;
+          sort_order: number;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          camp_id: string;
+          created_at?: string;
+          exercise_type: string;
+          id?: string;
+          settings?: Json;
+          sort_order?: number;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          camp_id?: string;
+          created_at?: string;
+          exercise_type?: string;
+          id?: string;
+          settings?: Json;
+          sort_order?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "camp_exercises_camp_id_fkey";
+            columns: ["camp_id"];
+            isOneToOne: false;
+            referencedRelation: "camps";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      camp_goals: {
+        Row: {
+          achieved_at: string | null;
+          camp_id: string;
+          created_at: string;
+          direction: string;
+          id: string;
+          metric_key: string;
+          target: number | null;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          achieved_at?: string | null;
+          camp_id: string;
+          created_at?: string;
+          direction: string;
+          id?: string;
+          metric_key: string;
+          target?: number | null;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          achieved_at?: string | null;
+          camp_id?: string;
+          created_at?: string;
+          direction?: string;
+          id?: string;
+          metric_key?: string;
+          target?: number | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "camp_goals_camp_id_fkey";
+            columns: ["camp_id"];
+            isOneToOne: false;
+            referencedRelation: "camps";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      camps: {
+        Row: {
+          color: string;
+          completed_at: string | null;
+          created_at: string;
+          description: string;
+          emoji: string;
+          end_date: string;
+          id: string;
+          name: string;
+          num_days: number;
+          practice_weekdays: number[];
+          reminder_time: string | null;
+          start_date: string;
+          status: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          color?: string;
+          completed_at?: string | null;
+          created_at?: string;
+          description?: string;
+          emoji?: string;
+          end_date: string;
+          id?: string;
+          name: string;
+          num_days: number;
+          practice_weekdays?: number[];
+          reminder_time?: string | null;
+          start_date: string;
+          status?: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          color?: string;
+          completed_at?: string | null;
+          created_at?: string;
+          description?: string;
+          emoji?: string;
+          end_date?: string;
+          id?: string;
+          name?: string;
+          num_days?: number;
+          practice_weekdays?: number[];
+          reminder_time?: string | null;
+          start_date?: string;
+          status?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       profiles: {
         Row: {
-          id: string;
-          display_name: string;
           avatar_url: string | null;
           cefr_level: string;
-          timezone: string;
+          created_at: string;
           daily_goal_minutes: number;
-          reminder_time: string | null;
-          theme: string;
+          display_name: string;
           filler_words: string[];
+          id: string;
           long_pause_ms: number;
-          streak_min_minutes: number;
           notification_prefs: Json;
           onboarded: boolean;
-          created_at: string;
+          reminder_time: string | null;
+          streak_min_minutes: number;
+          theme: string;
+          timezone: string;
           updated_at: string;
         };
         Insert: {
-          id: string;
-          display_name?: string;
           avatar_url?: string | null;
           cefr_level?: string;
-          timezone?: string;
+          created_at?: string;
           daily_goal_minutes?: number;
-          reminder_time?: string | null;
-          theme?: string;
+          display_name?: string;
           filler_words?: string[];
+          id: string;
           long_pause_ms?: number;
-          streak_min_minutes?: number;
           notification_prefs?: Json;
           onboarded?: boolean;
-          created_at?: string;
+          reminder_time?: string | null;
+          streak_min_minutes?: number;
+          theme?: string;
+          timezone?: string;
           updated_at?: string;
         };
         Update: {
-          id?: string;
-          display_name?: string;
           avatar_url?: string | null;
           cefr_level?: string;
-          timezone?: string;
+          created_at?: string;
           daily_goal_minutes?: number;
-          reminder_time?: string | null;
-          theme?: string;
+          display_name?: string;
           filler_words?: string[];
+          id?: string;
           long_pause_ms?: number;
-          streak_min_minutes?: number;
           notification_prefs?: Json;
           onboarded?: boolean;
-          created_at?: string;
+          reminder_time?: string | null;
+          streak_min_minutes?: number;
+          theme?: string;
+          timezone?: string;
           updated_at?: string;
         };
         Relationships: [];
       };
       user_stats: {
         Row: {
-          user_id: string;
-          points_balance: number;
-          lifetime_points: number;
-          level: number;
-          current_streak: number;
-          longest_streak: number;
-          total_practice_days: number;
-          last_practice_date: string | null;
-          streak_freezes: number;
-          total_practice_seconds: number;
-          total_sessions: number;
           camps_completed: number;
           created_at: string;
+          current_streak: number;
+          last_practice_date: string | null;
+          level: number;
+          lifetime_points: number;
+          longest_streak: number;
+          points_balance: number;
+          streak_freezes: number;
+          total_practice_days: number;
+          total_practice_seconds: number;
+          total_sessions: number;
           updated_at: string;
+          user_id: string;
         };
         Insert: {
-          user_id: string;
-          points_balance?: number;
-          lifetime_points?: number;
-          level?: number;
-          current_streak?: number;
-          longest_streak?: number;
-          total_practice_days?: number;
-          last_practice_date?: string | null;
-          streak_freezes?: number;
-          total_practice_seconds?: number;
-          total_sessions?: number;
           camps_completed?: number;
           created_at?: string;
+          current_streak?: number;
+          last_practice_date?: string | null;
+          level?: number;
+          lifetime_points?: number;
+          longest_streak?: number;
+          points_balance?: number;
+          streak_freezes?: number;
+          total_practice_days?: number;
+          total_practice_seconds?: number;
+          total_sessions?: number;
           updated_at?: string;
+          user_id: string;
         };
         Update: {
-          user_id?: string;
-          points_balance?: number;
-          lifetime_points?: number;
-          level?: number;
-          current_streak?: number;
-          longest_streak?: number;
-          total_practice_days?: number;
-          last_practice_date?: string | null;
-          streak_freezes?: number;
-          total_practice_seconds?: number;
-          total_sessions?: number;
           camps_completed?: number;
           created_at?: string;
+          current_streak?: number;
+          last_practice_date?: string | null;
+          level?: number;
+          lifetime_points?: number;
+          longest_streak?: number;
+          points_balance?: number;
+          streak_freezes?: number;
+          total_practice_days?: number;
+          total_practice_seconds?: number;
+          total_sessions?: number;
           updated_at?: string;
+          user_id?: string;
         };
-        Relationships: [
-          {
-            foreignKeyName: "user_stats_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: true;
-            referencedRelation: "profiles";
-            referencedColumns: ["id"];
-          },
-        ];
+        Relationships: [];
       };
     };
     Views: {
@@ -136,4 +270,4 @@ export interface Database {
       [_ in never]: never;
     };
   };
-}
+};

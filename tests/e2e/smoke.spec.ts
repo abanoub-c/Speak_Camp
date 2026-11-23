@@ -8,6 +8,12 @@ test.describe("Phase 1 — Auth guard, Auth pages & Design Shell", () => {
 
     await page.goto("/profile");
     await expect(page).toHaveURL(/\/login\?next=%2Fprofile$/);
+
+    await page.goto("/camps");
+    await expect(page).toHaveURL(/\/login\?next=%2Fcamps$/);
+
+    await page.goto("/camps/new");
+    await expect(page).toHaveURL(/\/login\?next=%2Fcamps%2Fnew$/);
   });
 
   test("navigates across login, signup, and forgot-password pages", async ({ page }) => {
