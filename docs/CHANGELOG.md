@@ -10,3 +10,9 @@ All notable changes are recorded here by the agent (one line per completed roadm
 - feat(shell): implement responsive App Shell (desktop Sidebar, mobile BottomNav, Topbar with chips) and placeholder routes
 - feat(design): add dev-only `/design` living style guide showcasing tokens and interactive components
 - test(foundation): configure Vitest unit tests and Playwright E2E smoke tests with passing suites
+- feat(supabase): add Supabase client/server/middleware/admin helpers and typed Database/domain definitions
+- feat(db): add `0001_init.sql` migration for `profiles`, `user_stats`, `handle_new_user` trigger, and RLS policies
+- feat(auth): implement email + Google login/signup, password reset, PKCE/OTP callbacks, and Next.js auth middleware guard
+- feat(onboarding): build 4-step onboarding wizard (name, CEFR level, daily goal, auto-detected timezone & reminder)
+- feat(time): add timezone-aware date/greeting utilities in `src/lib/date/tz.ts` with unit tests and wire into Topbar
+- feat(profile): build Profile & Settings page (stats summary, timezone, theme skin switcher, filler list editor, long-pause threshold, account actions)

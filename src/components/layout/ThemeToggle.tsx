@@ -4,6 +4,7 @@ import * as React from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils";
+import { updateThemePreference } from "@/features/profile/actions";
 
 export interface ThemeToggleProps {
   collapsed?: boolean;
@@ -23,10 +24,15 @@ export function ThemeToggle({ collapsed = false, className }: ThemeToggleProps) 
   const nextTheme = isMidnight ? "daybreak" : "midnight";
   const label = isMidnight ? "Skin: Daybreak" : "Skin: Midnight";
 
+  function handleToggle() {
+    setTheme(nextTheme);
+    void updateThemePreference(nextTheme);
+  }
+
   return (
     <button
       type="button"
-      onClick={() => setTheme(nextTheme)}
+      onClick={handleToggle}
       aria-label={`Switch theme to ${nextTheme}`}
       title={label}
       className={cn(

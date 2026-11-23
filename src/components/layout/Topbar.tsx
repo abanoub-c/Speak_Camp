@@ -5,30 +5,40 @@ import Link from "next/link";
 import { Bell } from "lucide-react";
 import { PointsChip } from "@/components/gamification/PointsChip";
 import { LevelChip } from "@/components/gamification/LevelChip";
+import { formatLocalFullDate, getLocalGreeting } from "@/lib/date/tz";
+import { getInitials, type ShellUser } from "@/types/domain";
 
-function getGreetingForHour(hour: number): string {
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
+export interface TopbarProps {
+  user?: ShellUser | null;
 }
 
-export function Topbar() {
-  const [timeText, setTimeText] = React.useState<{ greeting: string; date: string }>({
-    greeting: "Welcome back",
-    date: "SpeakCamp",
+export function Topbar({ user }: TopbarProps) {
+  const timezone = user?.timezone ?? "UTC";
+  const displayName = user?.displayName ?? "Camper";
+
+  const [timeText, setTimeText] = React.useState<{ greeting: string; date: string }>(() => {
+    const now = new Date();
+    return {
+      greeting: getLocalGreeting(timezone, displayName, now),
+      date: formatLocalFullDate(timezone, now),
+    };
   });
 
   React.useEffect(() => {
-    const now = new Date();
-    const greeting = `${getGreetingForHour(now.getHours())}, Camper`;
-    const date = new Intl.DateTimeFormat("en-GB", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    }).format(now);
-    setTimeText({ greeting, date });
-  }, []);
+    function refreshClock() {
+      const now = new Date();
+      setTimeText({
+        greeting: getLocalGreeting(timezone, displayName, now),
+        date: formatLocalFullDate(timezone, now),
+      });
+    }
+
+    refreshClock();
+    const timer = window.setInterval(refreshClock, 60_000);
+    return () => window.clearInterval(timer);
+  }, [timezone, displayName]);
+
+  const initials = getInitials(displayName, user?.email);
 
   return (
     <header
@@ -43,8 +53,8 @@ export function Topbar() {
       </div>
 
       <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-        <PointsChip balance={0} className="hidden sm:inline-flex" />
-        <LevelChip level={1} progress={0} />
+        <PointsChip balance={user?.pointsBalance ?? 0} className="hidden sm:inline-flex" />
+        <LevelChip level={user?.level ?? 1} progress={user?.levelProgress ?? 0} />
 
         <Link
           href="/notifications"
@@ -52,18 +62,24 @@ export function Topbar() {
           className="relative grid h-9 w-9 place-items-center rounded-full border border-border bg-surface text-text-muted transition-colors duration-150 hover:bg-surface-2 hover:text-text"
         >
           <Bell className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-          <span
-            aria-hidden="true"
-            className="absolute right-2 top-1.5 h-2 w-2 rounded-full border-2 border-surface bg-primary"
-          />
         </Link>
 
         <Link
           href="/profile"
-          aria-label="Profile"
-          className="grid h-9 w-9 place-items-center rounded-full bg-avatar-gradient text-[14px] font-bold text-text transition-opacity duration-150 hover:opacity-90"
+          aria-label={`Profile (${displayName})`}
+          className="grid h-9 w-9 overflow-hidden place-items-center rounded-full bg-avatar-gradient text-[13px] font-bold text-text transition-opacity duration-150 hover:opacity-90"
         >
-          C
+          {user?.avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={user.avatarUrl}
+              alt={displayName}
+              className="h-full w-full object-cover"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <span>{initials}</span>
+          )}
         </Link>
       </div>
     </header>

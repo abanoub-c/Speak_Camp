@@ -1,22 +1,41 @@
 import type { Metadata } from "next";
-import { PagePlaceholder } from "@/components/layout/PagePlaceholder";
+import { redirect } from "next/navigation";
+import { getCurrentUserData } from "@/features/profile/queries";
+import { ProfileStatsCard } from "@/features/profile/components/ProfileStatsCard";
+import { ProfileForm } from "@/features/profile/components/ProfileForm";
+import { AccountCard } from "@/features/profile/components/AccountCard";
 
 export const metadata: Metadata = {
   title: "Profile",
 };
 
-export default function ProfilePage() {
+export default async function ProfilePage() {
+  const userData = await getCurrentUserData();
+
+  if (!userData) {
+    redirect("/login");
+  }
+
   return (
-    <PagePlaceholder
-      title="Profile & Settings"
-      description="Manage your timezone, CEFR level, theme skin, filler list, and account."
-      phase="Phase 1"
-      highlights={[
-        "Timezone-aware day & streak calculations",
-        "Custom filler word list & long-pause threshold (700–3000 ms)",
-        "Switch equipped themes and daily goal minutes",
-        "Export data (JSON) or manage account settings",
-      ]}
-    />
+    <div className="space-y-6">
+      <div className="space-y-1">
+        <h1 className="font-display text-[30px] font-bold leading-9 text-text">
+          Profile &amp; Settings
+        </h1>
+        <p className="text-[14px] text-text-muted">
+          Personalize your level, timezone, theme skin, and speaking evaluation rules.
+        </p>
+      </div>
+
+      <ProfileStatsCard
+        profile={userData.profile}
+        stats={userData.stats}
+        email={userData.email}
+      />
+
+      <ProfileForm profile={userData.profile} />
+
+      <AccountCard email={userData.email} />
+    </div>
   );
 }

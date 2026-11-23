@@ -16,12 +16,12 @@
 - **Demo:** empty shell navigates between placeholder pages in both themes.
 
 ## Phase 1 — Auth, Profile, Time
-- [ ] Supabase project connection (ask user for keys), `lib/supabase/{server,client,middleware}`
-- [ ] Migration `0001_init.sql`: profiles, user_stats, `handle_new_user` trigger; RLS
-- [ ] Login / signup (email + Google), password reset, auth middleware guard
-- [ ] Onboarding (name, level, daily goal, timezone auto-detect, reminder time)
-- [ ] `lib/date/tz.ts`: `getLocalToday(tz)`, greeting by hour, formatters (+ tests)
-- [ ] Profile page (edit fields, theme switch free themes, filler list, long-pause threshold)
+- [x] Supabase project connection (ask user for keys), `lib/supabase/{server,client,middleware}`
+- [x] Migration `0001_init.sql`: profiles, user_stats, `handle_new_user` trigger; RLS
+- [x] Login / signup (email + Google), password reset, auth middleware guard
+- [x] Onboarding (name, level, daily goal, timezone auto-detect, reminder time)
+- [x] `lib/date/tz.ts`: `getLocalToday(tz)`, greeting by hour, formatters (+ tests)
+- [x] Profile page (edit fields, theme switch free themes, filler list, long-pause threshold)
 - **Demo:** sign up → onboarding → Today shell shows "Good evening, <name>" + correct local date.
 
 ## Phase 2 — Camps

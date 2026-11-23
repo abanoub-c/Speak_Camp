@@ -1,0 +1,209 @@
+export const CEFR_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
+export type CefrLevel = (typeof CEFR_LEVELS)[number];
+
+export interface CefrLevelMeta {
+  level: CefrLevel;
+  label: string;
+  description: string;
+  badgeClass: string;
+}
+
+export const CEFR_LEVEL_META: Record<CefrLevel, CefrLevelMeta> = {
+  A1: {
+    level: "A1",
+    label: "Beginner",
+    description: "Everyday phrases, simple introductions, and basic needs.",
+    badgeClass: "bg-cefr-a1/15 text-cefr-a1",
+  },
+  A2: {
+    level: "A2",
+    label: "Elementary",
+    description: "Short routine conversations about family, work, and daily life.",
+    badgeClass: "bg-cefr-a2/15 text-cefr-a2",
+  },
+  B1: {
+    level: "B1",
+    label: "Intermediate",
+    description: "Handle travel, describe experiences, and explain opinions.",
+    badgeClass: "bg-cefr-b1/15 text-cefr-b1",
+  },
+  B2: {
+    level: "B2",
+    label: "Upper Intermediate",
+    description: "Speak fluently with native speakers on a wide range of topics.",
+    badgeClass: "bg-cefr-b2/15 text-cefr-b2",
+  },
+  C1: {
+    level: "C1",
+    label: "Advanced",
+    description: "Express complex ideas smoothly, spontaneously, and accurately.",
+    badgeClass: "bg-cefr-c1/15 text-cefr-c1",
+  },
+  C2: {
+    level: "C2",
+    label: "Mastery",
+    description: "Effortless precision, nuance, and idiomatic spoken control.",
+    badgeClass: "bg-cefr-c2/15 text-cefr-c2",
+  },
+};
+
+export const FREE_THEMES = ["midnight", "daybreak"] as const;
+export type FreeTheme = (typeof FREE_THEMES)[number];
+
+export const ALL_THEMES = [
+  "midnight",
+  "daybreak",
+  "forest",
+  "ocean",
+  "sakura",
+  "neon-night",
+  "desert-sun",
+] as const;
+export type ThemeKey = (typeof ALL_THEMES)[number];
+
+export const DAILY_GOAL_OPTIONS = [5, 10, 15, 20, 30] as const;
+
+export const DEFAULT_FILLER_WORDS = [
+  "um",
+  "uh",
+  "er",
+  "ah",
+  "hmm",
+  "like",
+  "you know",
+  "I mean",
+  "so",
+  "basically",
+  "actually",
+  "literally",
+  "kind of",
+  "sort of",
+  "well",
+  "right",
+  "okay",
+] as const;
+
+export const LONG_PAUSE_MIN_MS = 700;
+export const LONG_PAUSE_MAX_MS = 3000;
+export const LONG_PAUSE_DEFAULT_MS = 1000;
+
+export interface NotificationPrefs {
+  daily_reminder: boolean;
+  streak_at_risk: boolean;
+  camp_events: boolean;
+  goal_achieved: boolean;
+  level_up: boolean;
+  weekly_summary: boolean;
+  quiet_hours_start?: string | null;
+  quiet_hours_end?: string | null;
+}
+
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
+  daily_reminder: true,
+  streak_at_risk: true,
+  camp_events: true,
+  goal_achieved: true,
+  level_up: true,
+  weekly_summary: true,
+  quiet_hours_start: null,
+  quiet_hours_end: null,
+};
+
+export interface Profile {
+  id: string;
+  display_name: string;
+  avatar_url: string | null;
+  cefr_level: CefrLevel;
+  timezone: string;
+  daily_goal_minutes: number;
+  reminder_time: string | null;
+  theme: ThemeKey;
+  filler_words: string[];
+  long_pause_ms: number;
+  streak_min_minutes: number;
+  notification_prefs: NotificationPrefs;
+  onboarded: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UserStats {
+  user_id: string;
+  points_balance: number;
+  lifetime_points: number;
+  level: number;
+  current_streak: number;
+  longest_streak: number;
+  total_practice_days: number;
+  last_practice_date: string | null;
+  streak_freezes: number;
+  total_practice_seconds: number;
+  total_sessions: number;
+  camps_completed: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ShellUser {
+  id: string;
+  email: string | null;
+  displayName: string;
+  avatarUrl: string | null;
+  timezone: string;
+  theme: ThemeKey;
+  cefrLevel: CefrLevel;
+  pointsBalance: number;
+  lifetimePoints: number;
+  level: number;
+  levelProgress: number;
+}
+
+/**
+ * Points needed to go from level L to L+1 = 100 + 50 * (L - 1) (PRD §3.12).
+ */
+export function pointsForNextLevel(level: number): number {
+  const safeLevel = Math.max(1, Math.floor(level));
+  return 100 + 50 * (safeLevel - 1);
+}
+
+/**
+ * Total lifetime points required to reach the start of level L.
+ */
+export function totalPointsToReachLevel(level: number): number {
+  const safeLevel = Math.max(1, Math.floor(level));
+  let total = 0;
+  for (let l = 1; l < safeLevel; l++) {
+    total += pointsForNextLevel(l);
+  }
+  return total;
+}
+
+/**
+ * Progress fraction (0..100) within the current level.
+ */
+export function getLevelProgressPercent(lifetimePoints: number, level: number): number {
+  const base = totalPointsToReachLevel(level);
+  const span = pointsForNextLevel(level);
+  const earned = Math.max(0, lifetimePoints - base);
+  return Math.min(100, Math.round((earned / span) * 100));
+}
+
+export function getLevelTitle(level: number): string {
+  if (level >= 30) return "Summit Master";
+  if (level >= 20) return "Guide";
+  if (level >= 15) return "Ranger";
+  if (level >= 10) return "Trailblazer";
+  if (level >= 5) return "Scout";
+  return "Camper";
+}
+
+export function getInitials(displayName: string, email?: string | null): string {
+  const source = displayName.trim() || email?.split("@")[0] || "C";
+  const parts = source.split(/\s+/).filter(Boolean);
+  const first = parts[0];
+  const second = parts[1];
+  if (first && second) {
+    return `${first.charAt(0)}${second.charAt(0)}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
