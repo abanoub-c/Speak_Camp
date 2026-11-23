@@ -34,12 +34,12 @@
 - **Demo:** create a 30-day camp with Shadowing + Repeat Talk, metrics & goals; see it listed and detailed.
 
 ## Phase 3 — Today page
-- [ ] `StreakCard` (big streak number + total practice days in same card) + `QuoteCard` side by side (5/12 + 7/12)
-- [ ] Quotes seed + daily rotation
-- [ ] `ProgressRing` + Current camp card (most recent active camp)
-- [ ] Today's tasks generator (`features/today/lib/tasks.ts`) + checklist UI with Start buttons
-- [ ] Quick start buttons; empty state without camps
-- [ ] **No charts on Today**
+- [x] `StreakCard` (big streak number + total practice days in same card) + `QuoteCard` side by side (5/12 + 7/12)
+- [x] Quotes seed + daily rotation
+- [x] `ProgressRing` + Current camp card (most recent active camp)
+- [x] Today's tasks generator (`features/today/lib/tasks.ts`) + checklist UI with Start buttons
+- [x] Quick start buttons; empty state without camps
+- [x] **No charts on Today**
 - **Demo:** Today shows streak hero, quote, camp ring, today's tasks.
 
 ## Phase 4 — Recording & Evaluation core

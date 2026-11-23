@@ -309,3 +309,9 @@ export interface CampWithDetails extends Camp {
   exercises: CampExercise[];
   goals: CampGoal[];
 }
+
+export interface Quote {
+  id: string;
+  text: string;
+  author: string;
+}

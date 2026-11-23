@@ -1,24 +1,92 @@
 import type { Metadata } from "next";
-import { PagePlaceholder } from "@/components/layout/PagePlaceholder";
+import { redirect } from "next/navigation";
+import { getUserCamps } from "@/features/camps/queries";
+import { getCurrentUserData } from "@/features/profile/queries";
+import { CurrentCampCard } from "@/features/today/components/CurrentCampCard";
+import { LevelProgressStrip } from "@/features/today/components/LevelProgressStrip";
+import { QuickStartGrid } from "@/features/today/components/QuickStartGrid";
+import { QuoteCard } from "@/features/today/components/QuoteCard";
+import { StreakCard } from "@/features/today/components/StreakCard";
+import { TodayTasksCard } from "@/features/today/components/TodayTasksCard";
+import { resolveDailyQuotes } from "@/features/today/lib/quotes";
+import {
+  generateTodayTasks,
+  getWeekPracticeStrip,
+  selectCurrentCamp,
+} from "@/features/today/lib/tasks";
+import { getQuotes } from "@/features/today/queries";
+import { getLocalToday } from "@/lib/date/tz";
 
 export const metadata: Metadata = {
   title: "Today",
 };
 
-export default function TodayPage() {
+export default async function TodayPage() {
+  const userData = await getCurrentUserData();
+  if (!userData) {
+    redirect("/login");
+  }
+
+  const { profile, stats } = userData;
+  const localToday = getLocalToday(profile.timezone);
+
+  const [camps, dbQuotes] = await Promise.all([
+    getUserCamps(profile.timezone),
+    getQuotes(),
+  ]);
+
+  const { quotes, initialIndex } = resolveDailyQuotes(dbQuotes, localToday);
+  const campSelection = selectCurrentCamp(camps);
+  const todayTasks = generateTodayTasks(camps, localToday);
+  const weekDays = getWeekPracticeStrip(
+    localToday,
+    stats.current_streak,
+    stats.last_practice_date,
+  );
+
   return (
-    <PagePlaceholder
-      title="Today"
-      description="Your daily speaking practice hub — focused on action, with zero clutter."
-      phase="Phase 3"
-      highlights={[
-        "Hero Streak card with total practice days inside",
-        "Daily motivational quote right beside your streak",
-        "Current camp circular progress ring",
-        "Today's camp checklist & quick start practice CTAs",
-      ]}
-      actionHref="/design"
-      actionLabel="Explore Design System"
-    />
+    <div className="space-y-6">
+      {/* Row 1: Streak hero (5/12) + Daily quote (7/12) — practice only, no charts */}
+      <section
+        aria-label="Daily overview"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch"
+      >
+        <div className="lg:col-span-5">
+          <StreakCard
+            currentStreak={stats.current_streak}
+            longestStreak={stats.longest_streak}
+            totalPracticeDays={stats.total_practice_days}
+            lastPracticeDate={stats.last_practice_date}
+            localToday={localToday}
+            streakMinMinutes={profile.streak_min_minutes}
+            weekDays={weekDays}
+          />
+        </div>
+        <div className="lg:col-span-7">
+          <QuoteCard quotes={quotes} initialIndex={initialIndex} />
+        </div>
+      </section>
+
+      {/* Row 2: Current camp with circular ProgressRing (or empty state CTA) */}
+      <CurrentCampCard
+        selection={campSelection}
+        localToday={localToday}
+        todayDoneCount={todayTasks.doneCount}
+        todayTotalCount={todayTasks.totalCount}
+      />
+
+      {/* Row 3: Today's practice checklist (from active camps) */}
+      <TodayTasksCard result={todayTasks} />
+
+      {/* Row 4: Quick start free practice buttons */}
+      <QuickStartGrid />
+
+      {/* Row 5: Small points & level progress strip */}
+      <LevelProgressStrip
+        level={stats.level}
+        lifetimePoints={stats.lifetime_points}
+        pointsBalance={stats.points_balance}
+      />
+    </div>
   );
 }

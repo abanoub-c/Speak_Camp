@@ -22,3 +22,7 @@ All notable changes are recorded here by the agent (one line per completed roadm
 - feat(camps): build 5-step Camp creation/edit wizard with live summary sidebar (`/camps/new` and `/camps/[campId]/edit`)
 - feat(camps): build Camps list page with Active/Scheduled/Completed/All tabs, `ProgressRing` camp cards, and empty/loading/error states
 - feat(camps): build Camp detail page with header `ProgressRing`, `DayGrid` calendar, exercise settings, tracked goals, and edit/pause/end/duplicate/delete actions
+- feat(db): add `0003_quotes.sql` migration with read-only RLS and 24 seeded speaking motivation quotes
+- feat(today): implement deterministic daily quote rotation (`quotes.ts`) and active-camp task generator (`tasks.ts`) with unit tests
+- feat(today): build `StreakCard` (5/12 hero with total practice days inside) and `QuoteCard` (7/12 with refresh & Read it aloud modal)
+- feat(today): build `CurrentCampCard` (with `ProgressRing` and empty state), `TodayTasksCard`, `QuickStartGrid`, `LevelProgressStrip`, and `/today` loading/error states (zero charts)

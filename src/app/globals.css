@@ -113,3 +113,18 @@
 .bg-avatar-gradient {
   background-image: var(--avatar-gradient);
 }
+
+@keyframes campfire-flicker {
+  0%,
+  100% {
+    transform: scale(1) rotate(-2deg);
+  }
+  50% {
+    transform: scale(1.06) rotate(2deg);
+  }
+}
+
+.animate-campfire {
+  animation: campfire-flicker 2.4s ease-in-out infinite;
+  transform-origin: bottom center;
+}
