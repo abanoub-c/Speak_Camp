@@ -1,8 +1,10 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getAppUrl, isSupabaseConfigured } from "@/lib/supabase/config";
+import { ONBOARDED_COOKIE_NAME, ONBOARDED_COOKIE_OPTIONS } from "@/lib/supabase/onboarded-cookie";
 import { createClient } from "@/lib/supabase/server";
 import {
   forgotPasswordSchema,
@@ -54,7 +56,13 @@ export async function signInWithPassword(
     .eq("id", data.user.id)
     .maybeSingle();
 
-  const redirectTo = profile?.onboarded
+  const isOnboarded = Boolean(profile?.onboarded);
+  if (isOnboarded) {
+    const cookieStore = await cookies();
+    cookieStore.set(ONBOARDED_COOKIE_NAME, data.user.id, ONBOARDED_COOKIE_OPTIONS);
+  }
+
+  const redirectTo = isOnboarded
     ? sanitizeNextPath(parsed.data.next, "/today")
     : "/onboarding";
 
@@ -162,6 +170,8 @@ export async function signOut(): Promise<void> {
     const supabase = await createClient();
     await supabase.auth.signOut();
   }
+  const cookieStore = await cookies();
+  cookieStore.delete(ONBOARDED_COOKIE_NAME);
   revalidatePath("/", "layout");
   redirect("/login");
 }

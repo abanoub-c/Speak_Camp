@@ -7,6 +7,7 @@
 create or replace function public.handle_updated_at()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   new.updated_at = now();
@@ -93,7 +94,7 @@ create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   initial_name text;
@@ -140,29 +141,29 @@ create policy "profiles_select_own"
   on public.profiles
   for select
   to authenticated
-  using (auth.uid() = id);
+  using ((select auth.uid()) = id);
 
 drop policy if exists "profiles_insert_own" on public.profiles;
 create policy "profiles_insert_own"
   on public.profiles
   for insert
   to authenticated
-  with check (auth.uid() = id);
+  with check ((select auth.uid()) = id);
 
 drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own"
   on public.profiles
   for update
   to authenticated
-  using (auth.uid() = id)
-  with check (auth.uid() = id);
+  using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
 
 drop policy if exists "profiles_delete_own" on public.profiles;
 create policy "profiles_delete_own"
   on public.profiles
   for delete
   to authenticated
-  using (auth.uid() = id);
+  using ((select auth.uid()) = id);
 
 -- user_stats: owner can read their own row; mutations go through triggers,
 -- security-definer functions, or the server-side service role.
@@ -171,4 +172,16 @@ create policy "user_stats_select_own"
   on public.user_stats
   for select
   to authenticated
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);
+
+-- ============================================================================
+-- 6. Explicit table grants & trigger function execute restrictions
+-- ============================================================================
+grant select, insert, update, delete on table public.profiles to authenticated;
+grant all on table public.profiles to service_role;
+
+grant select on table public.user_stats to authenticated;
+grant all on table public.user_stats to service_role;
+
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+revoke execute on function public.handle_updated_at() from public, anon, authenticated;

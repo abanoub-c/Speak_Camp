@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/types/database";
 import { isSupabaseConfigured } from "./config";
+import { ONBOARDED_COOKIE_NAME, ONBOARDED_COOKIE_OPTIONS } from "./onboarded-cookie";
 
 const PUBLIC_AUTH_ROUTES = [
   "/login",
@@ -42,8 +43,6 @@ function redirectWithCookies(
 export async function updateSession(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
 
-  // When Supabase env vars are not yet configured, protect app routes by sending
-  // users to /login (which displays a clear setup notice) while keeping auth & /design open.
   if (!isSupabaseConfigured()) {
     if (isPublicPath(pathname)) {
       return NextResponse.next({ request });
@@ -68,7 +67,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
         getAll() {
           return request.cookies.getAll();
         },
-        setAll(cookiesToSet) {
+        setAll(cookiesToSet, headers) {
           cookiesToSet.forEach(({ name, value }) => {
             request.cookies.set(name, value);
           });
@@ -76,17 +75,25 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
           cookiesToSet.forEach(({ name, value, options }) => {
             response.cookies.set(name, value, options);
           });
+          if (headers) {
+            Object.entries(headers).forEach(([key, value]) => {
+              response.headers.set(key, value);
+            });
+          }
         },
       },
     },
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Local JWT verification via cached JWKS (0 network round-trips for valid tokens).
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const userId = claimsData?.claims?.sub ?? null;
 
   // Unauthenticated user requesting a protected route
-  if (!user) {
+  if (!userId) {
+    if (request.cookies.has(ONBOARDED_COOKIE_NAME)) {
+      response.cookies.delete(ONBOARDED_COOKIE_NAME);
+    }
     if (isPublicPath(pathname)) {
       return response;
     }
@@ -97,7 +104,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return redirectWithCookies(request, `/login${nextParam}`, response);
   }
 
-  // Allow auth callback & password reset even when signed in (recovery session)
+  // Allow auth callback, password reset & dev design guide when signed in
   if (
     pathname.startsWith("/auth/") ||
     pathname === "/reset-password" ||
@@ -106,14 +113,23 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return response;
   }
 
-  // Check onboarding status for authenticated users
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("onboarded")
-    .eq("id", user.id)
-    .maybeSingle();
+  // Fast path: skip DB lookup when we already confirmed onboarding for this user.
+  const onboardedCookie = request.cookies.get(ONBOARDED_COOKIE_NAME)?.value;
+  let onboarded = onboardedCookie === userId;
 
-  const onboarded = profile?.onboarded ?? false;
+  if (!onboarded) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("onboarded")
+      .eq("id", userId)
+      .maybeSingle();
+
+    onboarded = profile?.onboarded ?? false;
+
+    if (onboarded) {
+      response.cookies.set(ONBOARDED_COOKIE_NAME, userId, ONBOARDED_COOKIE_OPTIONS);
+    }
+  }
 
   if (!onboarded) {
     if (pathname !== "/onboarding") {

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Database, Json } from "@/types/database";
 import {
   ALL_THEMES,
@@ -113,41 +114,53 @@ export interface CurrentUserData {
   shellUser: ShellUser;
 }
 
-export async function getCurrentUserData(): Promise<CurrentUserData | null> {
+/**
+ * Memoized per request with React cache() and verified locally via getClaims()
+ * so layout and page Server Components share a single DB round-trip.
+ */
+export const getCurrentUserData = cache(async (): Promise<CurrentUserData | null> => {
   if (!isSupabaseConfigured()) {
     return null;
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const claims = claimsData?.claims;
+  const userId = claims?.sub;
 
-  if (!user) {
+  if (!userId) {
     return null;
   }
 
+  const email = typeof claims.email === "string" ? claims.email : null;
+  const userMetadata =
+    claims.user_metadata && typeof claims.user_metadata === "object"
+      ? (claims.user_metadata as Record<string, unknown>)
+      : {};
+
   const [{ data: profileRow }, { data: statsRow }] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
-    supabase.from("user_stats").select("*").eq("user_id", user.id).maybeSingle(),
+    supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
+    supabase.from("user_stats").select("*").eq("user_id", userId).maybeSingle(),
   ]);
 
   const fallbackName =
-    (typeof user.user_metadata?.full_name === "string" && user.user_metadata.full_name.trim()) ||
-    (typeof user.user_metadata?.name === "string" && user.user_metadata.name.trim()) ||
-    user.email?.split("@")[0] ||
+    (typeof userMetadata.full_name === "string" && userMetadata.full_name.trim()) ||
+    (typeof userMetadata.name === "string" && userMetadata.name.trim()) ||
+    email?.split("@")[0] ||
     "Camper";
 
   const nowIso = new Date().toISOString();
   const profile: Profile = profileRow
     ? mapProfileRow(profileRow)
     : {
-        id: user.id,
+        id: userId,
         display_name: fallbackName,
         avatar_url:
-          typeof user.user_metadata?.avatar_url === "string"
-            ? user.user_metadata.avatar_url
-            : null,
+          typeof userMetadata.avatar_url === "string"
+            ? userMetadata.avatar_url
+            : typeof userMetadata.picture === "string"
+              ? userMetadata.picture
+              : null,
         cefr_level: "B1",
         timezone: "UTC",
         daily_goal_minutes: 15,
@@ -162,11 +175,11 @@ export async function getCurrentUserData(): Promise<CurrentUserData | null> {
         updated_at: nowIso,
       };
 
-  const stats: UserStats = statsRow ? mapStatsRow(statsRow) : defaultStats(user.id);
+  const stats: UserStats = statsRow ? mapStatsRow(statsRow) : defaultStats(userId);
 
   const shellUser: ShellUser = {
-    id: user.id,
-    email: user.email ?? null,
+    id: userId,
+    email,
     displayName: profile.display_name || fallbackName,
     avatarUrl: profile.avatar_url,
     timezone: profile.timezone,
@@ -179,9 +192,9 @@ export async function getCurrentUserData(): Promise<CurrentUserData | null> {
   };
 
   return {
-    email: user.email ?? null,
+    email,
     profile,
     stats,
     shellUser,
   };
-}
+});

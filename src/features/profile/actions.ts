@@ -1,7 +1,9 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { ONBOARDED_COOKIE_NAME, ONBOARDED_COOKIE_OPTIONS } from "@/lib/supabase/onboarded-cookie";
 import { createClient } from "@/lib/supabase/server";
 import type { FreeTheme } from "@/types/domain";
 import {
@@ -54,6 +56,9 @@ export async function completeOnboarding(
   if (error) {
     return { ok: false, error: error.message || "Could not save your profile." };
   }
+
+  const cookieStore = await cookies();
+  cookieStore.set(ONBOARDED_COOKIE_NAME, user.id, ONBOARDED_COOKIE_OPTIONS);
 
   revalidatePath("/", "layout");
   return { ok: true, data: { redirectTo: "/today" } };
