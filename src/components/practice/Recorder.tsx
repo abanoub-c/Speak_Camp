@@ -13,6 +13,7 @@ import {
   Square,
   Volume2,
 } from "lucide-react";
+import { AudioPlayer } from "@/components/practice/AudioPlayer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -710,11 +711,11 @@ export function Recorder({
             </span>
             <span className="text-[12px] text-text-muted">Backed up offline</span>
           </div>
-          <audio
-            controls
+          <AudioPlayer
             src={captured.audioUrl}
-            className="h-9 w-full"
-            aria-label="Recorded audio preview"
+            durationHintSec={captured.durationSeconds}
+            label="Recorded audio preview"
+            className="border-border/80 bg-surface shadow-none"
           />
         </div>
       )}

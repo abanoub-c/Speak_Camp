@@ -35,11 +35,38 @@ export function AudioPlayer({
 
   const rate = PLAYBACK_RATES[rateIndex] ?? 1;
 
+  // Reset state whenever src changes.
+  React.useEffect(() => {
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(durationHintSec);
+  }, [src, durationHintSec]);
+
   React.useEffect(() => {
     const el = audioRef.current;
     if (!el) return;
     el.playbackRate = rate;
   }, [rate]);
+
+  // Smooth 60fps scrubber updates while playing (WebM timeupdate only fires ~4x/sec).
+  React.useEffect(() => {
+    if (!isPlaying) return;
+    let rafId: number;
+    const tick = () => {
+      const el = audioRef.current;
+      if (el) {
+        setCurrentTime(el.currentTime);
+        if (Number.isFinite(el.duration) && el.duration > 0) {
+          setDuration(el.duration);
+        } else if (el.currentTime > duration) {
+          setDuration(el.currentTime);
+        }
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isPlaying, duration]);
 
   function togglePlay() {
     const el = audioRef.current;
@@ -70,7 +97,10 @@ export function AudioPlayer({
     setRateIndex((prev) => (prev + 1) % PLAYBACK_RATES.length);
   }
 
-  const maxTime = duration > 0 ? duration : Math.max(durationHintSec, 1);
+  const resolvedDuration =
+    Number.isFinite(duration) && duration > 0 ? duration : Math.max(durationHintSec, 0.1);
+  const clampedCurrent = Math.min(currentTime, resolvedDuration);
+  const progressPct = Math.min(100, Math.max(0, (clampedCurrent / resolvedDuration) * 100));
 
   return (
     <div
@@ -85,10 +115,24 @@ export function AudioPlayer({
         preload="metadata"
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
-        onEnded={() => setIsPlaying(false)}
+        onEnded={() => {
+          setIsPlaying(false);
+          setCurrentTime(resolvedDuration);
+        }}
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
-          if (Number.isFinite(d) && d > 0) setDuration(d);
+          // Chrome MediaRecorder WebM blobs report Infinity duration — keep durationHintSec!
+          if (Number.isFinite(d) && d > 0) {
+            setDuration(d);
+          } else if (durationHintSec > 0) {
+            setDuration(durationHintSec);
+          }
+        }}
+        onDurationChange={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) {
+            setDuration(d);
+          }
         }}
         onTimeUpdate={(e) => {
           setCurrentTime(e.currentTarget.currentTime);
@@ -125,20 +169,30 @@ export function AudioPlayer({
       <div className="flex min-w-[180px] flex-1 items-center gap-3">
         <Volume2 className="hidden h-4 w-4 shrink-0 text-text-faint sm:block" aria-hidden="true" />
         <span className="font-mono text-[12px] text-text-muted tabular-nums">
-          {formatTime(currentTime)}
+          {formatTime(clampedCurrent)}
         </span>
-        <input
-          type="range"
-          min={0}
-          max={maxTime}
-          step={0.1}
-          value={Math.min(currentTime, maxTime)}
-          onChange={handleSeek}
-          aria-label={label}
-          className="h-1.5 flex-1 cursor-pointer accent-primary"
-        />
+
+        <div className="relative flex flex-1 items-center">
+          <div className="pointer-events-none h-1.5 w-full overflow-hidden rounded-full bg-ring-track">
+            <div
+              className="h-full rounded-full bg-primary"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={resolvedDuration}
+            step={0.05}
+            value={clampedCurrent}
+            onChange={handleSeek}
+            aria-label={label}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          />
+        </div>
+
         <span className="font-mono text-[12px] text-text-faint tabular-nums">
-          {formatTime(duration || durationHintSec)}
+          {formatTime(resolvedDuration)}
         </span>
       </div>
 
