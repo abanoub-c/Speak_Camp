@@ -151,8 +151,17 @@ export async function createLiveAudioCapture(
   const deviceId = audioTrack?.getSettings().deviceId || captureOptions.deviceId || "default";
 
   const preferredMime = selectSupportedAudioMimeType();
-  const options: MediaRecorderOptions = preferredMime ? { mimeType: preferredMime } : {};
-  const mediaRecorder = new MediaRecorder(stream, options);
+  // 64 kbps Opus/AAC preserves full speech clarity while keeping a 4-minute round under ~2 MB.
+  const baseOptions: MediaRecorderOptions = {
+    ...(preferredMime ? { mimeType: preferredMime } : {}),
+    audioBitsPerSecond: 64_000,
+  };
+  let mediaRecorder: MediaRecorder;
+  try {
+    mediaRecorder = new MediaRecorder(stream, baseOptions);
+  } catch {
+    mediaRecorder = new MediaRecorder(stream, preferredMime ? { mimeType: preferredMime } : {});
+  }
   const actualMime = mediaRecorder.mimeType || preferredMime || "audio/webm";
 
   let audioContext: AudioContext | null = null;

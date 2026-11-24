@@ -110,8 +110,8 @@
 - **Demo:** receive a push reminder at the configured time.
 
 ## Phase 11 — Polish & Ship
-- [ ] Pronunciation via Azure provider (if key) with scripted mode for shadowing
-- [ ] History page with filters; data export (JSON) + delete account
-- [ ] Camp completion summary (before/after comparison)
-- [ ] Accessibility audit, Lighthouse ≥ 90, e2e smoke tests for main flows
-- [ ] Deploy to Vercel; README deploy section
+- [x] Pronunciation via Azure provider (if key) with scripted mode for shadowing
+- [x] History page with filters; data export (JSON) + delete account
+- [x] Camp completion summary (before/after comparison)
+- [x] Accessibility audit, Lighthouse ≥ 90, e2e smoke tests for main flows
+- [x] Deploy to Vercel; README deploy section

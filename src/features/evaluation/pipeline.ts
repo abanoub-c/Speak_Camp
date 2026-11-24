@@ -231,6 +231,12 @@ export async function runEvaluationPipeline(
           value: alignment.shadowPaceMatch,
         });
       }
+      if (!pronunciation.estimate && pronunciation.pronProsody > 0) {
+        metricEntries.push({
+          metric_key: "shadow_prosody",
+          value: pronunciation.pronProsody,
+        });
+      }
     }
 
     const storedAnalysis: StoredRecordingAnalysis = {

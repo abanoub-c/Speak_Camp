@@ -26,7 +26,7 @@ import {
   flushPendingRecordings,
   type PendingRecordingItem,
 } from "@/lib/audio/idb-queue";
-import { getAudioFileExtension } from "@/lib/audio/recorder";
+import { uploadRecordingAudio } from "@/lib/audio/upload-client";
 import { cn } from "@/lib/utils";
 import { useCelebrationStore } from "@/stores/celebration-store";
 import { useRecorderStore, type CapturedRecording } from "@/stores/recorder-store";
@@ -116,12 +116,11 @@ export function FreeTalkStudio({
     setStageError(null);
 
     try {
-      const ext = getAudioFileExtension(mimeType);
-      const formData = new FormData();
-      formData.append("audio", audioBlob, `free-talk.${ext}`);
-      formData.append(
-        "metadata",
-        JSON.stringify({
+      const { sessionId, recordingId } = await uploadRecordingAudio({
+        blob: audioBlob,
+        mimeType,
+        filenamePrefix: "free-talk",
+        metadata: {
           campId: (metaOverride?.campId ?? campId) || null,
           exerciseType: "free_talk",
           topic: (metaOverride?.topic ?? topic).trim() || "1-Minute Free Talk",
@@ -130,25 +129,8 @@ export function FreeTalkStudio({
           durationSeconds,
           trimmedDurationSeconds,
           pauses,
-        }),
-      );
-
-      const uploadRes = await fetch("/api/recordings/upload", {
-        method: "POST",
-        body: formData,
+        },
       });
-
-      const uploadJson = (await uploadRes.json()) as {
-        sessionId?: string;
-        recordingId?: string;
-        error?: string;
-      };
-
-      if (!uploadRes.ok || !uploadJson.recordingId || !uploadJson.sessionId) {
-        throw new Error(uploadJson.error ?? "Failed to upload recording.");
-      }
-
-      const { sessionId, recordingId } = uploadJson;
       setUploadedSessionId(sessionId);
 
       // Remove local IndexedDB backup once safely stored on Supabase Storage (Architecture §5.1).

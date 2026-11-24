@@ -9,6 +9,8 @@ const PUBLIC_AUTH_ROUTES = [
   "/signup",
   "/forgot-password",
   "/reset-password",
+  "/robots.txt",
+  "/api/health",
 ];
 
 const PUBLIC_PREFIXES = ["/auth/", "/api/cron/"];
@@ -46,6 +48,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   if (!isSupabaseConfigured()) {
     if (isPublicPath(pathname)) {
       return NextResponse.next({ request });
+    }
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Supabase is not configured." }, { status: 503 });
     }
     const nextParam =
       pathname !== "/" && pathname !== "/today"
@@ -96,6 +101,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     }
     if (isPublicPath(pathname)) {
       return response;
+    }
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
     }
     const nextParam =
       pathname !== "/" && pathname !== "/today"

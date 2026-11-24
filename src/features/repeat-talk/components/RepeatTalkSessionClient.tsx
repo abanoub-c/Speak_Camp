@@ -39,9 +39,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { AiProviderSelector } from "@/features/evaluation/components/AiProviderSelector";
 import { deletePendingRecording, savePendingRecording } from "@/lib/audio/idb-queue";
+import { uploadRecordingAudio } from "@/lib/audio/upload-client";
 import {
   createLiveAudioCapture,
-  getAudioFileExtension,
   listAudioInputDevices,
   normalizeAudioMimeType,
   type AudioInputDevice,
@@ -360,12 +360,11 @@ export function RepeatTalkSessionClient({
           }
           updateJob(roundIndex, { stage: "uploading", error: null, artifact });
 
-          const ext = getAudioFileExtension(artifact.mimeType);
-          const formData = new FormData();
-          formData.append("audio", artifact.blob, `repeat-talk-r${roundIndex + 1}.${ext}`);
-          formData.append(
-            "metadata",
-            JSON.stringify({
+          const uploaded = await uploadRecordingAudio({
+            blob: artifact.blob,
+            mimeType: artifact.mimeType,
+            filenamePrefix: `repeat-talk-r${roundIndex + 1}`,
+            metadata: {
               sessionId: session.id,
               campId: session.camp_id,
               categoryId: session.category_id,
@@ -377,23 +376,10 @@ export function RepeatTalkSessionClient({
               durationSeconds: artifact.durationSeconds,
               trimmedDurationSeconds: artifact.trimmedDurationSeconds,
               pauses: artifact.pauses,
-            }),
-          );
-
-          const uploadRes = await fetch("/api/recordings/upload", {
-            method: "POST",
-            body: formData,
+            },
           });
-          const uploadJson = (await uploadRes.json()) as {
-            recordingId?: string;
-            error?: string;
-          };
 
-          if (!uploadRes.ok || !uploadJson.recordingId) {
-            throw new Error(uploadJson.error ?? "Upload failed.");
-          }
-
-          recordingId = uploadJson.recordingId;
+          recordingId = uploaded.recordingId;
           updateJob(roundIndex, {
             recordingId,
             stage: "transcribing",

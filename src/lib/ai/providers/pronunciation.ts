@@ -12,6 +12,7 @@ import {
   parseJsonLoose,
   pronunciationEstimateSchema,
 } from "../schemas";
+import { AzurePronunciationProvider, isAzureSpeechConfigured } from "./azure-pronunciation";
 
 export interface PronunciationAssessmentInput {
   audio: Buffer;
@@ -147,14 +148,16 @@ export class SttConfidencePronunciationProvider implements PronunciationProvider
 }
 
 /**
- * Assesses pronunciation using Gemini audio analysis when available (unless user forced `groq`),
- * falling back cleanly to acoustic STT confidence estimate on quota limits so evaluation never breaks.
+ * Assesses pronunciation using Azure Speech Pronunciation Assessment when configured
+ * (scripted mode with reference text for shadowing, unscripted mode otherwise).
+ * Falls back cleanly to Gemini audio analysis and then acoustic STT confidence estimate
+ * so evaluation never breaks.
  */
 export async function assessPronunciationWithFallback(
   input: PronunciationAssessmentInput,
   mode: AiProviderMode,
 ): Promise<PronunciationResult> {
-  if (!input.transcript.trim()) {
+  if (!input.transcript.trim() && !input.referenceText?.trim()) {
     return {
       pronScore: 0,
       pronAccuracy: 0,
@@ -164,6 +167,16 @@ export async function assessPronunciationWithFallback(
       estimate: true,
       provider: "none",
     };
+  }
+
+  // 1. Prefer Azure Speech Pronunciation Assessment whenever AZURE_SPEECH_KEY + REGION are set.
+  if (isAzureSpeechConfigured()) {
+    try {
+      const azure = new AzurePronunciationProvider();
+      return await azure.assess(input);
+    } catch {
+      // Fall through cleanly (e.g. unsupported Safari MP4 container or transient Azure error)
+    }
   }
 
   const configured = getConfiguredAiProviders();

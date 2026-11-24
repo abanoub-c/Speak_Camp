@@ -20,6 +20,7 @@ import { toast } from "@/components/ui/sonner";
 import { AiProviderSelector } from "@/features/evaluation/components/AiProviderSelector";
 import type { ConfiguredAiProviders } from "@/lib/ai/models";
 import { deletePendingRecording } from "@/lib/audio/idb-queue";
+import { uploadRecordingAudio } from "@/lib/audio/upload-client";
 import type { CapturedRecording } from "@/stores/recorder-store";
 import type { AiProviderMode, ShadowingEvaluationSummary } from "@/types/domain";
 import { useShadowTimerStore } from "@/stores/shadow-timer-store";
@@ -66,11 +67,11 @@ export function ShadowingRecorderPanel({
     setErrorMessage(null);
 
     try {
-      const formData = new FormData();
-      formData.append("audio", payload.blob, "shadowing-recording");
-      formData.append(
-        "metadata",
-        JSON.stringify({
+      const uploadJson = await uploadRecordingAudio({
+        blob: payload.blob,
+        mimeType: payload.mimeType,
+        filenamePrefix: "shadowing-recording",
+        metadata: {
           sessionId: sessionId ?? undefined,
           campId: campId || undefined,
           videoId: videoId || undefined,
@@ -81,22 +82,8 @@ export function ShadowingRecorderPanel({
           durationSeconds: Math.max(0.5, payload.durationSeconds),
           trimmedDurationSeconds: Math.max(0.5, payload.trimmedDurationSeconds),
           pauses: payload.pauses,
-        }),
-      );
-
-      const uploadRes = await fetch("/api/recordings/upload", {
-        method: "POST",
-        body: formData,
+        },
       });
-      const uploadJson = (await uploadRes.json()) as {
-        sessionId?: string;
-        recordingId?: string;
-        error?: string;
-      };
-
-      if (!uploadRes.ok || !uploadJson.recordingId || !uploadJson.sessionId) {
-        throw new Error(uploadJson.error ?? "Upload failed.");
-      }
 
       // Link the shadowing timer store to the created/existing session
       if (!sessionId) {

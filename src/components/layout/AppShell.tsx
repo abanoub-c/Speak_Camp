@@ -34,10 +34,20 @@ export function AppShell({ children, user }: AppShellProps) {
 
   return (
     <div className="flex min-h-screen bg-bg text-text">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[var(--radius-md)] focus:bg-primary focus:px-4 focus:py-2 focus:text-[13px] focus:font-semibold focus:text-primary-fg focus:shadow-modal"
+      >
+        Skip to main content
+      </a>
       <Sidebar collapsed={collapsed} onToggleCollapse={() => setCollapsed((prev) => !prev)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar user={user} />
-        <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pb-24 pt-6 sm:px-8 sm:pb-16 sm:pt-7">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-[1280px] flex-1 px-4 pb-24 pt-6 focus:outline-none sm:px-8 sm:pb-16 sm:pt-7"
+        >
           <InstallPromptBanner />
           {children}
         </main>

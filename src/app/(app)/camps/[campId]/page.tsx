@@ -20,7 +20,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { getCurrentUserData } from "@/features/profile/queries";
 import { formatTimeForInput } from "@/features/profile/schemas";
 import { CampChartsSection } from "@/features/camps/components/CampChartsSection";
+import { CampCompletionSummary } from "@/features/camps/components/CampCompletionSummary";
 import { CampDetailActions } from "@/features/camps/components/CampDetailActions";
+import { buildCampCompletionReport } from "@/features/camps/lib/completion-summary";
 import {
   CAMP_COLOR_MAP,
   getMetricDefinition,
@@ -80,6 +82,10 @@ export default async function CampDetailPage({
   const dayCells = buildCampDayGrid(camp, localToday, completion.completionMap);
   const colorMeta = CAMP_COLOR_MAP[camp.color];
   const reminderLabel = formatTimeForInput(camp.reminder_time);
+  const completionReport =
+    camp.effective_status === "completed"
+      ? buildCampCompletionReport(analytics.observationsByMetric, camp.goals)
+      : null;
 
   return (
     <div className="space-y-6">
@@ -157,6 +163,20 @@ export default async function CampDetailPage({
           </div>
         </div>
       </Card>
+
+      {/* Completion Summary with Before/After Comparison (for completed camps) */}
+      {camp.effective_status === "completed" && completionReport && (
+        <CampCompletionSummary
+          campId={camp.id}
+          campName={camp.name}
+          completedDaysCount={progress.completedDaysCount}
+          totalPracticeDays={progress.totalPracticeDays}
+          completionPercent={progress.completionPercent}
+          sessionCount={analytics.sessionCount}
+          totalPracticeMinutes={analytics.totalPracticeMinutes}
+          report={completionReport}
+        />
+      )}
 
       {/* Today's scheduled camp tasks (for active camps) */}
       {camp.effective_status === "active" && (

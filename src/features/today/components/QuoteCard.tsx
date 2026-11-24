@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/sonner";
 import { deletePendingRecording } from "@/lib/audio/idb-queue";
-import { getAudioFileExtension } from "@/lib/audio/recorder";
+import { uploadRecordingAudio } from "@/lib/audio/upload-client";
 import { cn } from "@/lib/utils";
 import { useRecorderStore } from "@/stores/recorder-store";
 import type { Quote } from "@/types/domain";
@@ -59,33 +59,19 @@ export function QuoteCard({ quotes, initialIndex, className }: QuoteCardProps) {
     if (!captured) return;
     setEvaluating(true);
     try {
-      const ext = getAudioFileExtension(captured.mimeType);
-      const formData = new FormData();
-      formData.append("audio", captured.blob, `read-aloud.${ext}`);
-      formData.append(
-        "metadata",
-        JSON.stringify({
+      const uploadJson = await uploadRecordingAudio({
+        blob: captured.blob,
+        mimeType: captured.mimeType,
+        filenamePrefix: "read-aloud",
+        metadata: {
           exerciseType: "read_aloud",
           topic: `Read aloud: ${currentQuote.text.slice(0, 140)}`,
           roundIndex: 0,
           durationSeconds: captured.durationSeconds,
           trimmedDurationSeconds: captured.trimmedDurationSeconds,
           pauses: captured.pauses,
-        }),
-      );
-
-      const uploadRes = await fetch("/api/recordings/upload", {
-        method: "POST",
-        body: formData,
+        },
       });
-      const uploadJson = (await uploadRes.json()) as {
-        sessionId?: string;
-        recordingId?: string;
-        error?: string;
-      };
-      if (!uploadRes.ok || !uploadJson.recordingId || !uploadJson.sessionId) {
-        throw new Error(uploadJson.error ?? "Upload failed.");
-      }
 
       if (captured.pendingLocalId) {
         await deletePendingRecording(captured.pendingLocalId);

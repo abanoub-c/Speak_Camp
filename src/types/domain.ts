@@ -446,6 +446,8 @@ export interface PronunciationResult {
   pronAccuracy: number;
   pronFluency: number;
   pronProsody: number;
+  pronCompleteness?: number;
+  scripted?: boolean;
   mispronouncedWords: MispronouncedWord[];
   estimate: boolean;
   provider: string;

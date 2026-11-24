@@ -14,8 +14,8 @@
   --surface-2: #1c2440;
   --border: #26304f;
   --text: #f3f5fb;
-  --text-muted: #9aa3bf;
-  --text-faint: #5f6987;
+  --text-muted: #a7b0cc;
+  --text-faint: #848fb2;
 
   /* Brand & semantic accents */
   --primary: #ff7a45;
@@ -88,12 +88,12 @@
   --surface-2: #f6f2ec;
   --border: #e7e0d5;
   --text: #1b1f2a;
-  --text-muted: #5d6475;
-  --text-faint: #9ca1ae;
+  --text-muted: #525969;
+  --text-faint: #676e7e;
 
   /* Brand & semantic accents */
-  --primary: #f0612e;
-  --primary-hover: #e2531f;
+  --primary: #d94816;
+  --primary-hover: #c23d10;
   --primary-fg: #ffffff;
   --primary-soft: rgba(240, 97, 46, 0.1);
 
@@ -149,8 +149,8 @@
   --surface-2: #193326;
   --border: #254736;
   --text: #eef7f1;
-  --text-muted: #9ab8a8;
-  --text-faint: #628070;
+  --text-muted: #a3c2b1;
+  --text-faint: #81a693;
 
   --primary: #4ade80;
   --primary-hover: #6ee7a0;
@@ -191,8 +191,8 @@
   --surface-2: #182f50;
   --border: #23416b;
   --text: #eff6ff;
-  --text-muted: #93b0d4;
-  --text-faint: #5d7da6;
+  --text-muted: #9eb9db;
+  --text-faint: #80a3cf;
 
   --primary: #2dd4bf;
   --primary-hover: #5eead4;
@@ -233,11 +233,11 @@
   --surface-2: #fbf1f5;
   --border: #ebd7e0;
   --text: #261922;
-  --text-muted: #6e5766;
-  --text-faint: #a18898;
+  --text-muted: #614b59;
+  --text-faint: #755c6c;
 
-  --primary: #e14b7b;
-  --primary-hover: #cd3a69;
+  --primary: #c93465;
+  --primary-hover: #b42957;
   --primary-fg: #ffffff;
   --primary-soft: rgba(225, 75, 123, 0.11);
 
@@ -294,8 +294,8 @@
   --surface-2: #1b1b36;
   --border: #2c2c54;
   --text: #f4f6ff;
-  --text-muted: #9da3c7;
-  --text-faint: #676d94;
+  --text-muted: #a6acd0;
+  --text-faint: #8990ba;
 
   --primary: #22d3ee;
   --primary-hover: #4be0f5;
@@ -336,11 +336,11 @@
   --surface-2: #f7efe2;
   --border: #e5d5bf;
   --text: #261b14;
-  --text-muted: #6e5948;
-  --text-faint: #a38e7b;
+  --text-muted: #624e3e;
+  --text-faint: #76604e;
 
-  --primary: #d95d39;
-  --primary-hover: #c54b27;
+  --primary: #c24724;
+  --primary-hover: #ac3c1c;
   --primary-fg: #ffffff;
   --primary-soft: rgba(217, 93, 57, 0.11);
 

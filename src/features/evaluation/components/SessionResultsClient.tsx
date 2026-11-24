@@ -438,9 +438,15 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
       label: "Pronunciation",
       value: metricMap.get("pron_score") ?? 0,
       unit: "/ 100",
-      sub: analysis?.pronunciation.estimate ? "AI Estimate" : "Phoneme score",
+      sub: analysis?.pronunciation.estimate
+        ? "AI Estimate"
+        : analysis?.pronunciation.scripted
+          ? "Azure Phoneme · Scripted"
+          : "Azure Phoneme",
       token: "var(--m-pron)",
-      hint: "Pronunciation clarity, fluency, and prosody score.",
+      hint: analysis?.pronunciation.estimate
+        ? "Estimated pronunciation clarity, fluency, and prosody (add Azure Speech key for phoneme-level scoring)."
+        : `Azure Speech phoneme assessment — Accuracy ${analysis?.pronunciation.pronAccuracy ?? 0}, Fluency ${analysis?.pronunciation.pronFluency ?? 0}, Prosody ${analysis?.pronunciation.pronProsody ?? 0}${analysis?.pronunciation.pronCompleteness !== undefined ? `, Completeness ${analysis.pronunciation.pronCompleteness}` : ""}.`,
     },
     {
       key: "structure_score",

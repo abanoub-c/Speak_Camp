@@ -16,11 +16,12 @@ const ERROR_MESSAGES: Record<string, string> = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; error?: string; deleted?: string }>;
 }) {
   const params = await searchParams;
   const next = sanitizeNextPath(params.next, "/today");
   const initialError = params.error ? ERROR_MESSAGES[params.error] : undefined;
+  const accountDeleted = params.deleted === "1";
 
   return (
     <Card variant="hero" className="w-full max-w-[440px]">
@@ -32,6 +33,15 @@ export default async function LoginPage({
           Sign in to continue your daily speaking camp.
         </p>
       </div>
+
+      {accountDeleted && (
+        <div
+          role="status"
+          className="mb-5 rounded-[var(--radius-md)] border border-accent/40 bg-accent-soft px-3.5 py-2.5 text-[13px] text-accent"
+        >
+          Your account and speaking data have been permanently deleted.
+        </div>
+      )}
 
       <LoginForm
         next={next}

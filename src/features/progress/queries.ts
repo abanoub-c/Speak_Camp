@@ -66,6 +66,7 @@ export interface ProgressPageData {
 export interface CampAnalyticsData {
   observationsByMetric: Record<string, SessionMetricObservation[]>;
   sessionCount: number;
+  totalPracticeMinutes: number;
   localToday: string;
 }
 
@@ -432,7 +433,7 @@ export const getProgressPageData = cache(
 export const getCampProgressAnalytics = cache(
   async (campId: string, userId: string, localToday: string): Promise<CampAnalyticsData> => {
     if (!isSupabaseConfigured()) {
-      return { observationsByMetric: {}, sessionCount: 0, localToday };
+      return { observationsByMetric: {}, sessionCount: 0, totalPracticeMinutes: 0, localToday };
     }
 
     const supabase = await createClient();
@@ -478,9 +479,15 @@ export const getCampProgressAnalytics = cache(
       created_at: row.created_at,
     }));
 
+    const totalPracticeSeconds = doneSessions.reduce(
+      (sum, s) => sum + Math.max(0, s.duration_seconds),
+      0,
+    );
+
     return {
       observationsByMetric: buildObservationsByMetric(doneSessions, metricRows),
       sessionCount: doneSessions.length,
+      totalPracticeMinutes: Math.round(totalPracticeSeconds / 60),
       localToday,
     };
   },
