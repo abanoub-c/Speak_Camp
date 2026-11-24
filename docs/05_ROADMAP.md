@@ -56,13 +56,13 @@
 - **Demo:** record 1 minute of free talk → see transcript with fillers/pauses/grammar highlights and all metrics.
 
 ## Phase 5 — Repeat Talk
-- [ ] Migration: categories, topics; seed 14 categories × ≥ 10 topics
-- [ ] Repeat Talk home: category tabs, create custom category/topic
-- [ ] Session focus mode: topic picker, prep timer, `RoundStepper`, `Countdown`, live captions preview (Web Speech API where available), break screens
-- [ ] Patterns: 4/3/2, 3/2/1, 4/3/2/1, 2/1.5/1, custom
-- [ ] Results: `ResultsTable` per round + RT metrics (gain, pause/filler reduction, content retention) + AI feedback
-- [ ] Category page: history list with audio playback, category charts, **Retest myself** with side-by-side comparison
-- [ ] Link sessions to camp tasks (marks task done)
+- [x] Migration: categories, topics; seed 14 categories × ≥ 10 topics
+- [x] Repeat Talk home: category tabs, create custom category/topic
+- [x] Session focus mode: topic picker, prep timer, `RoundStepper`, `Countdown`, live captions preview (Web Speech API where available), break screens
+- [x] Patterns: 4/3/2, 3/2/1, 4/3/2/1, 2/1.5/1, custom
+- [x] Results: `ResultsTable` per round + RT metrics (gain, pause/filler reduction, content retention) + AI feedback
+- [x] Category page: history list with audio playback, category charts, **Retest myself** with side-by-side comparison
+- [x] Link sessions to camp tasks (marks task done)
 - **Demo:** full 4/3/2 session about "Travel", results, then retest.
 
 ## Phase 6 — Shadowing

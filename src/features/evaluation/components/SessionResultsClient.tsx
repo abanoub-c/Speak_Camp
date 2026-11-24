@@ -15,6 +15,8 @@ import {
   Loader2,
   Mic,
   RefreshCw,
+  Repeat,
+  RotateCcw,
   Save,
   Sparkles,
   Tent,
@@ -23,8 +25,9 @@ import {
 } from "lucide-react";
 import { AudioPlayer } from "@/components/practice/AudioPlayer";
 import { ComfortPicker } from "@/components/practice/ComfortPicker";
+import { ResultsTable, type ResultsTableRound } from "@/components/practice/ResultsTable";
 import { TranscriptView } from "@/components/practice/TranscriptView";
-import { Badge, LevelBadge } from "@/components/ui/badge";
+import { Badge, DeltaBadge, LevelBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -40,6 +43,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { toast } from "@/components/ui/sonner";
 import { deleteSessionAction, updateSessionNotesAction } from "@/features/evaluation/actions";
 import type { SessionResultsBundle } from "@/features/evaluation/queries";
+import {
+  createRepeatTalkSessionAction,
+  finalizeRepeatTalkSessionAction,
+} from "@/features/repeat-talk/actions";
+import { RetestComparisonCard } from "@/features/repeat-talk/components/RetestComparisonCard";
+import { formatPatternSlash } from "@/features/repeat-talk/lib/patterns";
+import type { SessionComparisonInput } from "@/lib/metrics/repeat-talk";
 import { cn } from "@/lib/utils";
 import type { AiProviderMode, RecordingStatus, SessionExerciseType } from "@/types/domain";
 import { AiProviderSelector } from "./AiProviderSelector";
@@ -80,12 +90,26 @@ export interface SessionResultsClientProps {
 
 export function SessionResultsClient({ bundle, formattedDate }: SessionResultsClientProps) {
   const router = useRouter();
-  const { session, recordings, metrics, camp, aiProviders, userLongPauseMs, userFillerWords } =
-    bundle;
+  const {
+    session,
+    recordings,
+    metrics,
+    camp,
+    category,
+    retestBaseline,
+    aiProviders,
+    userLongPauseMs,
+    userFillerWords,
+  } = bundle;
 
-  const [activeRoundIdx, setActiveRoundIdx] = React.useState(0);
+  const isRepeatTalk = session.exercise_type === "repeat_talk";
+  const [activeRoundIdx, setActiveRoundIdx] = React.useState(
+    isRepeatTalk && recordings.length > 1 ? recordings.length - 1 : 0,
+  );
   const [providerMode, setProviderMode] = React.useState<AiProviderMode>(aiProviders.defaultMode);
   const [retrying, setRetrying] = React.useState(false);
+  const [recomputingRt, setRecomputingRt] = React.useState(false);
+  const [launchingRetest, setLaunchingRetest] = React.useState(false);
   const [showExtended, setShowExtended] = React.useState(false);
   const [notes, setNotes] = React.useState(session.notes);
   const [savingNotes, setSavingNotes] = React.useState(false);
@@ -196,8 +220,120 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
       return;
     }
     toast.success("Session and audio deleted.");
-    router.push("/today");
+    router.push(isRepeatTalk && category ? `/repeat-talk/${category.id}` : "/today");
   }
+
+  async function handleRetestThisTopic() {
+    setLaunchingRetest(true);
+    const res = await createRepeatTalkSessionAction({
+      categoryId: session.category_id,
+      topic: session.topic || "Repeat Talk Session",
+      pattern:
+        Array.isArray(session.pattern) && session.pattern.length >= 2
+          ? session.pattern
+          : [4, 3, 2],
+      prepSeconds: 30,
+      campId: session.camp_id,
+      retestOfSessionId: session.id,
+    });
+
+    if (!res.success || !res.data) {
+      setLaunchingRetest(false);
+      toast.error(res.error ?? "Could not start retest session.");
+      return;
+    }
+
+    router.push(
+      `/repeat-talk/session/${res.data.sessionId}?prep=${res.data.prepSeconds}&provider=${providerMode}`,
+    );
+  }
+
+  async function handleRecomputeRepeatTalkSummary() {
+    setRecomputingRt(true);
+    const res = await finalizeRepeatTalkSessionAction({
+      sessionId: session.id,
+      provider: providerMode,
+    });
+    setRecomputingRt(false);
+    if (!res.success) {
+      toast.error(res.error ?? "Could not calculate Repeat Talk gains.");
+      return;
+    }
+    toast.success("Repeat Talk gains updated!");
+    router.refresh();
+  }
+
+  // Per-recording metric maps for ResultsTable + session-level RT metrics
+  const { metricsByRecId, sessionMetricsMap } = React.useMemo(() => {
+    const byRec = new Map<string, Map<string, number>>();
+    const sessMap = new Map<string, number>();
+    for (const m of metrics) {
+      if (m.recording_id) {
+        const map = byRec.get(m.recording_id) ?? new Map<string, number>();
+        map.set(m.metric_key, m.value);
+        byRec.set(m.recording_id, map);
+      } else {
+        sessMap.set(m.metric_key, m.value);
+      }
+    }
+    return { metricsByRecId: byRec, sessionMetricsMap: sessMap };
+  }, [metrics]);
+
+  const resultsTableRounds = React.useMemo<ResultsTableRound[]>(() => {
+    return recordings.map((rec) => {
+      const m = metricsByRecId.get(rec.id);
+      return {
+        roundIndex: rec.round_index,
+        targetSeconds: rec.target_seconds,
+        durationSeconds: rec.duration_seconds,
+        status: rec.status,
+        wordCount: rec.analysis?.meta.wordCount ?? null,
+        wpm: m?.get("wpm") ?? null,
+        longPausesPerMin: m?.get("long_pauses_per_min") ?? null,
+        fillersPerMin: m?.get("fillers_per_min") ?? null,
+        grammarScore: m?.get("grammar_score") ?? null,
+        pronScore: m?.get("pron_score") ?? null,
+        structureScore: m?.get("structure_score") ?? null,
+        articulationRate: m?.get("articulation_rate") ?? null,
+        mlr: m?.get("mlr") ?? null,
+      };
+    });
+  }, [metricsByRecId, recordings]);
+
+  const currentSessionComparison = React.useMemo<SessionComparisonInput>(() => {
+    const lastRound = resultsTableRounds[resultsTableRounds.length - 1];
+    const avgOf = (vals: Array<number | null>): number | null => {
+      const nums = vals.filter((v): v is number => v !== null);
+      if (nums.length === 0) return null;
+      return Math.round((nums.reduce((s, v) => s + v, 0) / nums.length) * 10) / 10;
+    };
+    return {
+      wpm: lastRound?.wpm ?? avgOf(resultsTableRounds.map((r) => r.wpm)),
+      longPausesPerMin:
+        lastRound?.longPausesPerMin ?? avgOf(resultsTableRounds.map((r) => r.longPausesPerMin)),
+      fillersPerMin:
+        lastRound?.fillersPerMin ?? avgOf(resultsTableRounds.map((r) => r.fillersPerMin)),
+      grammarScore: avgOf(resultsTableRounds.map((r) => r.grammarScore)),
+      pronScore: avgOf(resultsTableRounds.map((r) => r.pronScore)),
+      structureScore: avgOf(resultsTableRounds.map((r) => r.structureScore)),
+      comfort: session.comfort_score ?? sessionMetricsMap.get("comfort") ?? null,
+      rtWpmGain: sessionMetricsMap.get("rt_wpm_gain") ?? null,
+    };
+  }, [resultsTableRounds, session.comfort_score, sessionMetricsMap]);
+
+  const rtWpmGain = sessionMetricsMap.get("rt_wpm_gain") ?? null;
+  const rtPauseReduction = sessionMetricsMap.get("rt_pause_reduction") ?? null;
+  const rtFillerReduction = sessionMetricsMap.get("rt_filler_reduction") ?? null;
+  const rtContentRetention = sessionMetricsMap.get("rt_content_retention") ?? null;
+  const lastRecording = recordings[recordings.length - 1] ?? null;
+  const contentRetentionDetail = lastRecording?.analysis?.contentRetention ?? null;
+  const allRoundsDone =
+    recordings.length >= 2 && recordings.every((r) => r.status === "done");
+  const hasRtMetrics =
+    rtWpmGain !== null ||
+    rtPauseReduction !== null ||
+    rtFillerReduction !== null ||
+    rtContentRetention !== null;
 
   // Extract metric map for the selected recording (falling back to session-level metrics).
   const metricMap = React.useMemo(() => {
@@ -294,20 +430,37 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
       {/* Top breadcrumb & actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          href="/today"
+          href={isRepeatTalk && category ? `/repeat-talk/${category.id}` : isRepeatTalk ? "/repeat-talk" : "/today"}
           className="inline-flex items-center gap-1.5 text-[13px] font-medium text-text-muted transition-colors hover:text-text"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to Today
+          {isRepeatTalk && category
+            ? `Back to ${category.name}`
+            : isRepeatTalk
+              ? "Back to Repeat Talk"
+              : "Back to Today"}
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant="secondary" size="sm">
-            <Link href="/practice/free-talk" className="inline-flex items-center gap-1.5">
-              <Mic className="h-3.5 w-3.5" aria-hidden="true" />
-              New Free Talk
-            </Link>
-          </Button>
+          {isRepeatTalk ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={launchingRetest}
+              onClick={() => void handleRetestThisTopic()}
+              iconLeft={<RotateCcw className="h-3.5 w-3.5" />}
+            >
+              Retest this topic
+            </Button>
+          ) : (
+            <Button asChild variant="secondary" size="sm">
+              <Link href="/practice/free-talk" className="inline-flex items-center gap-1.5">
+                <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                New Free Talk
+              </Link>
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -327,7 +480,19 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="ember">{EXERCISE_LABELS[session.exercise_type]}</Badge>
+              <Badge variant="ember">
+                {isRepeatTalk && Array.isArray(session.pattern) && session.pattern.length > 0
+                  ? `Repeat Talk · ${formatPatternSlash(session.pattern)}`
+                  : EXERCISE_LABELS[session.exercise_type]}
+              </Badge>
+              {category && (
+                <Link href={`/repeat-talk/${category.id}`}>
+                  <Badge variant="info" className="cursor-pointer hover:opacity-90">
+                    <span aria-hidden="true">{category.icon}</span>
+                    {category.name}
+                  </Badge>
+                </Link>
+              )}
               {camp && (
                 <Link href={`/camps/${camp.id}`}>
                   <Badge variant="green" className="cursor-pointer hover:opacity-90">
@@ -342,13 +507,14 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
             </div>
 
             <h1 className="font-display text-[24px] font-bold leading-tight text-text sm:text-[30px]">
-              {session.topic || "Free Talk Session"}
+              {session.topic || (isRepeatTalk ? "Repeat Talk Session" : "Free Talk Session")}
             </h1>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-text-muted">
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="h-3.5 w-3.5 text-text-faint" aria-hidden="true" />
                 {formattedDate} · {formatDurationBadge(session.duration_seconds)}
+                {recordings.length > 1 && ` · ${recordings.length} rounds`}
               </span>
               {analysis?.meta && (
                 <span className="inline-flex items-center gap-1.5 text-[12px] text-text-faint">
@@ -360,7 +526,7 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
             </div>
           </div>
 
-          {/* Multi-round switcher (ready for Phase 5 Repeat Talk) */}
+          {/* Multi-round switcher */}
           {recordings.length > 1 && (
             <div className="flex flex-wrap gap-1.5">
               {recordings.map((rec, idx) => (
@@ -378,6 +544,170 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
           )}
         </div>
       </Card>
+
+      {/* Repeat Talk Session-Level Fluency Gains + Round-by-Round ResultsTable */}
+      {isRepeatTalk && recordings.length >= 2 && (
+        <section aria-label="Repeat Talk fluency gains" className="space-y-4">
+          {hasRtMetrics ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Card className="p-4 sm:p-5">
+                <p className="text-[12px] font-semibold text-text-muted">Fluency gain (WPM)</p>
+                <div className="mt-2 flex items-baseline justify-between gap-2">
+                  <span className="font-num text-[30px] font-bold leading-none text-text">
+                    {rtWpmGain !== null ? `${rtWpmGain > 0 ? "+" : ""}${rtWpmGain}%` : "—"}
+                  </span>
+                  {rtWpmGain !== null && rtWpmGain !== 0 && (
+                    <DeltaBadge value={rtWpmGain} better="up" />
+                  )}
+                </div>
+                <p className="mt-1.5 text-[11px] text-text-faint">
+                  Round 1 → Round {recordings.length} speed change
+                </p>
+              </Card>
+
+              <Card className="p-4 sm:p-5">
+                <p className="text-[12px] font-semibold text-text-muted">Pause reduction</p>
+                <div className="mt-2 flex items-baseline justify-between gap-2">
+                  <span className="font-num text-[30px] font-bold leading-none text-text">
+                    {rtPauseReduction !== null
+                      ? `${rtPauseReduction > 0 ? "+" : ""}${rtPauseReduction}%`
+                      : "—"}
+                  </span>
+                  {rtPauseReduction !== null && rtPauseReduction !== 0 && (
+                    <DeltaBadge value={rtPauseReduction} better="up" />
+                  )}
+                </div>
+                <p className="mt-1.5 text-[11px] text-text-faint">
+                  Long pauses / min drop across rounds
+                </p>
+              </Card>
+
+              <Card className="p-4 sm:p-5">
+                <p className="text-[12px] font-semibold text-text-muted">Filler reduction</p>
+                <div className="mt-2 flex items-baseline justify-between gap-2">
+                  <span className="font-num text-[30px] font-bold leading-none text-text">
+                    {rtFillerReduction !== null
+                      ? `${rtFillerReduction > 0 ? "+" : ""}${rtFillerReduction}%`
+                      : "—"}
+                  </span>
+                  {rtFillerReduction !== null && rtFillerReduction !== 0 && (
+                    <DeltaBadge value={rtFillerReduction} better="up" />
+                  )}
+                </div>
+                <p className="mt-1.5 text-[11px] text-text-faint">
+                  Fillers / min drop across rounds
+                </p>
+              </Card>
+
+              <Card className="p-4 sm:p-5">
+                <p className="text-[12px] font-semibold text-text-muted">Content retention</p>
+                <div className="mt-2 flex items-baseline justify-between gap-2">
+                  <span className="font-num text-[30px] font-bold leading-none text-text">
+                    {rtContentRetention !== null ? `${Math.round(rtContentRetention)}%` : "—"}
+                  </span>
+                  <Badge variant={rtContentRetention !== null && rtContentRetention >= 75 ? "green" : "default"}>
+                    Ideas kept
+                  </Badge>
+                </div>
+                <p className="mt-1.5 text-[11px] text-text-faint">
+                  Round 1 ideas kept in final round
+                </p>
+              </Card>
+            </div>
+          ) : allRoundsDone ? (
+            <Card className="flex flex-wrap items-center justify-between gap-3 border-primary/30 p-4">
+              <div className="flex items-center gap-2.5 text-[13px] text-text-muted">
+                <Repeat className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>All rounds are analyzed — compute your 4/3/2 fluency gains &amp; content retention.</span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                loading={recomputingRt}
+                onClick={() => void handleRecomputeRepeatTalkSummary()}
+                iconLeft={<Sparkles className="h-3.5 w-3.5" />}
+              >
+                Compute RT gains
+              </Button>
+            </Card>
+          ) : null}
+
+          {contentRetentionDetail && (
+            <Card className="space-y-3 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-[15px] font-semibold text-text">Content retention breakdown</h2>
+                <Badge variant="default" className="font-num">
+                  {Math.round(contentRetentionDetail.retentionScore)}% retained
+                </Badge>
+              </div>
+              {contentRetentionDetail.summary && (
+                <p className="text-[13px] text-text-muted">{contentRetentionDetail.summary}</p>
+              )}
+              {(contentRetentionDetail.retainedIdeas.length > 0 ||
+                contentRetentionDetail.droppedIdeas.length > 0) && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {contentRetentionDetail.retainedIdeas.length > 0 && (
+                    <div className="space-y-1.5 rounded-[var(--radius-md)] border border-accent/25 bg-accent-soft/30 p-3.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-accent">
+                        Ideas retained ({contentRetentionDetail.retainedIdeas.length})
+                      </p>
+                      <ul className="space-y-1 text-[12px] text-text">
+                        {contentRetentionDetail.retainedIdeas.map((idea, idx) => (
+                          <li key={idx} className="flex items-start gap-1.5">
+                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+                            <span>{idea}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {contentRetentionDetail.droppedIdeas.length > 0 && (
+                    <div className="space-y-1.5 rounded-[var(--radius-md)] border border-border bg-bg-subtle p-3.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
+                        Ideas condensed / omitted ({contentRetentionDetail.droppedIdeas.length})
+                      </p>
+                      <ul className="space-y-1 text-[12px] text-text-muted">
+                        {contentRetentionDetail.droppedIdeas.map((idea, idx) => (
+                          <li key={idx} className="flex items-start gap-1.5">
+                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-text-faint" />
+                            <span>{idea}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </Card>
+          )}
+
+          <ResultsTable
+            rounds={resultsTableRounds}
+            activeRoundIdx={activeRoundIdx}
+            onSelectRound={setActiveRoundIdx}
+          />
+        </section>
+      )}
+
+      {/* Side-by-side Retest Comparison (when this session is a Retest of a prior attempt) */}
+      {retestBaseline && (
+        <RetestComparisonCard
+          current={{
+            id: session.id,
+            label: "This attempt",
+            dateLabel: formattedDate,
+            topic: session.topic,
+            metrics: currentSessionComparison,
+          }}
+          baseline={{
+            id: retestBaseline.id,
+            label: "Previous attempt",
+            dateLabel: retestBaseline.formattedDate,
+            topic: retestBaseline.topic,
+            metrics: retestBaseline.metrics,
+          }}
+        />
+      )}
 
       {/* Signed-URL audio playback */}
       {recording?.signed_audio_url && (

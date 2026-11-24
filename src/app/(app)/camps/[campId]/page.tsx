@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import {
   ArrowLeft,
   Calendar,
+  CheckCircle2,
   Clock,
   Headphones,
   Play,
@@ -26,7 +27,7 @@ import {
   REPEAT_TALK_TOPIC_MODE_OPTIONS,
   SHADOWING_SOURCE_OPTIONS,
 } from "@/features/camps/constants";
-import { getCampById } from "@/features/camps/queries";
+import { getCampById, getCampCompletionSummary } from "@/features/camps/queries";
 import {
   buildCampDayGrid,
   formatDateRangeLabel,
@@ -65,8 +66,9 @@ export default async function CampDetailPage({
   }
 
   const localToday = getLocalToday(timezone);
-  const progress = getCampDayProgress(camp, localToday);
-  const dayCells = buildCampDayGrid(camp, localToday);
+  const completion = await getCampCompletionSummary(camp, localToday);
+  const progress = getCampDayProgress(camp, localToday, completion.completedDateKeys);
+  const dayCells = buildCampDayGrid(camp, localToday, completion.completionMap);
   const colorMeta = CAMP_COLOR_MAP[camp.color];
   const reminderLabel = formatTimeForInput(camp.reminder_time);
 
@@ -167,6 +169,7 @@ export default async function CampDetailPage({
             <CardContent className="divide-y divide-border">
               {camp.exercises.map((ex) => {
                 if (ex.exercise_type === "shadowing") {
+                  const isDone = completion.todayShadowingMinutes >= ex.settings.dailyMinutes;
                   return (
                     <div
                       key={ex.id}
@@ -184,19 +187,27 @@ export default async function CampDetailPage({
                           <Headphones className="h-4 w-4" aria-hidden="true" />
                         </span>
                         <div>
-                          <p className="text-[15px] font-semibold text-text">
-                            Shadowing ·{" "}
-                            <span className="font-num">{ex.settings.dailyMinutes} min</span>
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <p className="text-[15px] font-semibold text-text">
+                              Shadowing ·{" "}
+                              <span className="font-num">{ex.settings.dailyMinutes} min</span>
+                            </p>
+                            {isDone && (
+                              <Badge variant="green">
+                                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                Done
+                              </Badge>
+                            )}
+                          </div>
                           <p className="text-[13px] text-text-muted">
                             Levels: {ex.settings.levels.join(", ")} ·{" "}
                             {ex.settings.repetitionsPerClip}× per clip
                           </p>
                         </div>
                       </div>
-                      <Button asChild size="sm">
-                        <Link href="/shadowing">
-                          Start
+                      <Button asChild size="sm" variant={isDone ? "secondary" : "primary"}>
+                        <Link href={`/shadowing?camp=${camp.id}`}>
+                          {isDone ? "Practice again" : "Start"}
                           <Play className="h-3.5 w-3.5" aria-hidden="true" />
                         </Link>
                       </Button>
@@ -204,6 +215,7 @@ export default async function CampDetailPage({
                   );
                 }
 
+                const rtDone = completion.todayRepeatTalkSessions >= ex.settings.sessionsPerDay;
                 return (
                   <div
                     key={ex.id}
@@ -220,10 +232,18 @@ export default async function CampDetailPage({
                         <Repeat className="h-4 w-4" aria-hidden="true" />
                       </span>
                       <div>
-                        <p className="text-[15px] font-semibold text-text">
-                          Repeat Talk ·{" "}
-                          <span className="font-num">{ex.settings.pattern.join(" / ")}</span>
-                        </p>
+                        <div className="flex items-center gap-2">
+                          <p className="text-[15px] font-semibold text-text">
+                            Repeat Talk ·{" "}
+                            <span className="font-num">{ex.settings.pattern.join(" / ")}</span>
+                          </p>
+                          {rtDone && (
+                            <Badge variant="green">
+                              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                              Done ({completion.todayRepeatTalkSessions}/{ex.settings.sessionsPerDay})
+                            </Badge>
+                          )}
+                        </div>
                         <p className="text-[13px] text-text-muted">
                           {ex.settings.sessionsPerDay} session
                           {ex.settings.sessionsPerDay === 1 ? "" : "s"} ·{" "}
@@ -234,9 +254,9 @@ export default async function CampDetailPage({
                         </p>
                       </div>
                     </div>
-                    <Button asChild size="sm">
-                      <Link href="/repeat-talk">
-                        Start
+                    <Button asChild size="sm" variant={rtDone ? "secondary" : "primary"}>
+                      <Link href={`/repeat-talk?camp=${camp.id}`}>
+                        {rtDone ? "Practice again" : "Start"}
                         <Play className="h-3.5 w-3.5" aria-hidden="true" />
                       </Link>
                     </Button>

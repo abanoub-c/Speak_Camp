@@ -7,6 +7,8 @@ export type Json =
   | Json[];
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
     PostgrestVersion: "14.18";
   };
@@ -151,6 +153,45 @@ export type Database = {
         };
         Relationships: [];
       };
+      categories: {
+        Row: {
+          color: string;
+          created_at: string;
+          exercise_type: string;
+          icon: string;
+          id: string;
+          is_custom: boolean;
+          name: string;
+          sort_order: number;
+          updated_at: string;
+          user_id: string | null;
+        };
+        Insert: {
+          color?: string;
+          created_at?: string;
+          exercise_type?: string;
+          icon?: string;
+          id?: string;
+          is_custom?: boolean;
+          name: string;
+          sort_order?: number;
+          updated_at?: string;
+          user_id?: string | null;
+        };
+        Update: {
+          color?: string;
+          created_at?: string;
+          exercise_type?: string;
+          icon?: string;
+          id?: string;
+          is_custom?: boolean;
+          name?: string;
+          sort_order?: number;
+          updated_at?: string;
+          user_id?: string | null;
+        };
+        Relationships: [];
+      };
       metric_results: {
         Row: {
           camp_id: string | null;
@@ -186,7 +227,7 @@ export type Database = {
           recording_id?: string | null;
           session_id?: string;
           user_id?: string;
-          value: number;
+          value?: number;
         };
         Relationships: [
           {
@@ -228,6 +269,7 @@ export type Database = {
           notes: string;
           pattern: number[] | null;
           points_awarded: number;
+          retest_of_session_id: string | null;
           started_at: string;
           status: string;
           topic: string;
@@ -250,6 +292,7 @@ export type Database = {
           notes?: string;
           pattern?: number[] | null;
           points_awarded?: number;
+          retest_of_session_id?: string | null;
           started_at?: string;
           status?: string;
           topic?: string;
@@ -272,6 +315,7 @@ export type Database = {
           notes?: string;
           pattern?: number[] | null;
           points_awarded?: number;
+          retest_of_session_id?: string | null;
           started_at?: string;
           status?: string;
           topic?: string;
@@ -285,6 +329,20 @@ export type Database = {
             columns: ["camp_id"];
             isOneToOne: false;
             referencedRelation: "camps";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "practice_sessions_category_id_fkey";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "practice_sessions_retest_of_session_id_fkey";
+            columns: ["retest_of_session_id"];
+            isOneToOne: false;
+            referencedRelation: "practice_sessions";
             referencedColumns: ["id"];
           },
         ];
@@ -425,6 +483,44 @@ export type Database = {
             columns: ["session_id"];
             isOneToOne: false;
             referencedRelation: "practice_sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      topics: {
+        Row: {
+          category_id: string;
+          cefr_level: string;
+          created_at: string;
+          id: string;
+          prompt: string;
+          updated_at: string;
+          user_id: string | null;
+        };
+        Insert: {
+          category_id: string;
+          cefr_level?: string;
+          created_at?: string;
+          id?: string;
+          prompt: string;
+          updated_at?: string;
+          user_id?: string | null;
+        };
+        Update: {
+          category_id?: string;
+          cefr_level?: string;
+          created_at?: string;
+          id?: string;
+          prompt?: string;
+          updated_at?: string;
+          user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "topics_category_id_fkey";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
             referencedColumns: ["id"];
           },
         ];

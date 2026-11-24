@@ -32,3 +32,10 @@ All notable changes are recorded here by the agent (one line per completed roadm
 - feat(ai): build multi-LLM evaluation layer (`src/lib/ai/*`) supporting Google Gemini and Groq (Whisper + Llama 70B) with manual switching and automatic quota/429 failover (+ schema & quota tests)
 - feat(evaluation): add `POST /api/recordings/upload`, staged `POST`/`GET /api/analyze/[recordingId]` pipeline, and server actions/queries with 1-hour signed audio URLs
 - feat(sessions): build `<AudioPlayer>`, `<TranscriptView>` (fillers, pauses, grammar popovers, pronunciation, repairs), `<ComfortPicker>`, `/sessions/[sessionId]` results page, `/practice/free-talk` 1-minute studio, and live QuoteCard Read-Aloud recording
+- feat(db): add `0005_repeat_talk.sql` migration for `categories`, `topics`, `retest_of_session_id`, RLS policies, covering FK indexes, and 14 categories × 10 seeded prompts (140 topics)
+- feat(metrics): add Repeat Talk fluency gain, pause/filler reduction, AI + fallback content retention (`rt_content_retention`), side-by-side retest comparator, and multi-round persistence guard (+ unit tests)
+- feat(ui): build `<RoundStepper>`, `<Countdown>` (draining ring, warning/danger tokens, optional chime), `<ResultsTable>`, and Recharts `<MetricChart>` (token-driven with live theme sync)
+- feat(repeat-talk): build `/repeat-talk` home page with 14+ category tabs, custom category/topic creation, 4/3/2 · 3/2/1 · 4/3/2/1 · 2/1.5/1 · custom pattern picker, and camp task prefill
+- feat(repeat-talk): build full-focus `/repeat-talk/session/[sessionId]` mode with topic setup, prep timer + scratchpad, live waveform/VAD, Web Speech API live captions preview, break screens, and background round evaluation
+- feat(repeat-talk): upgrade `/sessions/[sessionId]` with `<ResultsTable>`, RT fluency gains, content retention breakdown, and `<RetestComparisonCard>`
+- feat(repeat-talk): build `/repeat-talk/[categoryId]` category page with inline round audio playback, 3-per-row trend charts, **Retest myself** side-by-side comparison, and camp DayGrid/ProgressRing task completion linking

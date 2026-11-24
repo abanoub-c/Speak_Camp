@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getUserCamps } from "@/features/camps/queries";
+import { getCampCompletionSummary, getUserCamps } from "@/features/camps/queries";
 import { getTodayPracticeSummaries } from "@/features/evaluation/queries";
 import { getCurrentUserData } from "@/features/profile/queries";
 import { CurrentCampCard } from "@/features/today/components/CurrentCampCard";
@@ -44,6 +44,11 @@ export default async function TodayPage() {
 
   const { quotes, initialIndex } = resolveDailyQuotes(dbQuotes, localToday);
   const campSelection = selectCurrentCamp(camps);
+  const featuredCamp =
+    campSelection.activeCamp ?? campSelection.upcomingCamp ?? campSelection.pausedCamp;
+  const featuredCompletion = featuredCamp
+    ? await getCampCompletionSummary(featuredCamp, localToday)
+    : null;
   const todayTasks = generateTodayTasks(camps, localToday, campExerciseSessions);
   const weekDays = getWeekPracticeStrip(
     localToday,
@@ -80,6 +85,7 @@ export default async function TodayPage() {
         localToday={localToday}
         todayDoneCount={todayTasks.doneCount}
         todayTotalCount={todayTasks.totalCount}
+        completedDateKeys={featuredCompletion?.completedDateKeys ?? []}
       />
 
       {/* Row 3: Today's practice checklist (from active camps) */}

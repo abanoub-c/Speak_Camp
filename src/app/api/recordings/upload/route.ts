@@ -93,10 +93,13 @@ export async function POST(request: Request) {
 
   // Resolve or create the parent practice_sessions row.
   let sessionId = meta.sessionId ?? null;
+  let existingSessionExerciseType: string = meta.exerciseType;
+  let existingSessionPatternLen = meta.pattern?.length ?? 1;
+
   if (sessionId) {
     const { data: existingSession, error: sessionLookupError } = await supabase
       .from("practice_sessions")
-      .select("id")
+      .select("id, exercise_type, pattern")
       .eq("id", sessionId)
       .eq("user_id", user.id)
       .maybeSingle();
@@ -104,12 +107,19 @@ export async function POST(request: Request) {
     if (sessionLookupError || !existingSession) {
       return NextResponse.json({ error: "Practice session not found." }, { status: 404 });
     }
+    existingSessionExerciseType = existingSession.exercise_type;
+    existingSessionPatternLen = Array.isArray(existingSession.pattern)
+      ? Math.max(1, existingSession.pattern.length)
+      : 1;
   } else {
     const { data: createdSession, error: createSessionError } = await supabase
       .from("practice_sessions")
       .insert({
         user_id: user.id,
         camp_id: meta.campId ?? null,
+        category_id: meta.categoryId ?? null,
+        retest_of_session_id: meta.retestOfSessionId ?? null,
+        pattern: meta.pattern ?? null,
         exercise_type: meta.exerciseType,
         topic: meta.topic,
         duration_seconds: Math.max(1, Math.round(meta.durationSeconds)),
@@ -175,10 +185,17 @@ export async function POST(request: Request) {
     );
   }
 
-  await supabase
-    .from("practice_sessions")
-    .update({ status: "processing" })
-    .eq("id", sessionId);
+  const isIntermediateRepeatTalkRound =
+    existingSessionExerciseType === "repeat_talk" &&
+    existingSessionPatternLen > 1 &&
+    meta.roundIndex < existingSessionPatternLen - 1;
+
+  if (!isIntermediateRepeatTalkRound) {
+    await supabase
+      .from("practice_sessions")
+      .update({ status: "processing" })
+      .eq("id", sessionId);
+  }
 
   return NextResponse.json(
     {

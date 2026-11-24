@@ -19,6 +19,7 @@ export interface CurrentCampCardProps {
   localToday: string;
   todayDoneCount: number;
   todayTotalCount: number;
+  completedDateKeys?: readonly string[];
 }
 
 export function CurrentCampCard({
@@ -26,6 +27,7 @@ export function CurrentCampCard({
   localToday,
   todayDoneCount,
   todayTotalCount,
+  completedDateKeys = [],
 }: CurrentCampCardProps) {
   const featuredCamp: CampWithDetails | null =
     selection.activeCamp ?? selection.upcomingCamp ?? selection.pausedCamp;
@@ -78,7 +80,7 @@ export function CurrentCampCard({
   }
 
   const colorMeta = CAMP_COLOR_MAP[featuredCamp.color];
-  const progress = getCampDayProgress(featuredCamp, localToday);
+  const progress = getCampDayProgress(featuredCamp, localToday, completedDateKeys);
   const exerciseNames = featuredCamp.exercises
     .map((e) => (e.exercise_type === "shadowing" ? "Shadowing" : "Repeat Talk"))
     .join(" · ");

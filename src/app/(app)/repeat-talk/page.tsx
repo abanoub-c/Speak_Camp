@@ -1,22 +1,29 @@
 import type { Metadata } from "next";
-import { PagePlaceholder } from "@/components/layout/PagePlaceholder";
+import { redirect } from "next/navigation";
+import { getCurrentUserData } from "@/features/profile/queries";
+import { RepeatTalkHomeClient } from "@/features/repeat-talk/components/RepeatTalkHomeClient";
+import { getRepeatTalkHomeData } from "@/features/repeat-talk/queries";
 
 export const metadata: Metadata = {
   title: "Repeat Talk",
 };
 
-export default function RepeatTalkPage() {
-  return (
-    <PagePlaceholder
-      title="Repeat Talk"
-      description="Build fluency with Nation's 4/3/2 speaking rounds across custom categories."
-      phase="Phase 5"
-      highlights={[
-        "4/3/2, 3/2/1, 4/3/2/1, 2/1.5/1, and custom patterns",
-        "14 built-in categories plus custom categories & topics",
-        "Full-focus countdown with waveform & live captions",
-        "Per-round deltas, transcript highlights, and Retest mode",
-      ]}
-    />
+interface RepeatTalkPageProps {
+  searchParams: Promise<{ camp?: string }>;
+}
+
+export default async function RepeatTalkPage({ searchParams }: RepeatTalkPageProps) {
+  const userData = await getCurrentUserData();
+  if (!userData) {
+    redirect("/login?next=/repeat-talk");
+  }
+
+  const { camp } = await searchParams;
+  const data = await getRepeatTalkHomeData(
+    userData.profile.timezone,
+    userData.profile.cefr_level,
+    camp,
   );
+
+  return <RepeatTalkHomeClient initialData={data} />;
 }

@@ -201,12 +201,16 @@ export function toMetricResultEntries(metrics: ComputedRecordingMetrics): Metric
   ];
 }
 
-export * from "./alignment";
+export {
+  calculateShadowingAlignment,
+  type ShadowingAlignmentMetrics,
+} from "./alignment";
 export * from "./fillers";
 export * from "./grammar";
 export * from "./lexical";
 export * from "./mlr";
 export * from "./pauses";
+export * from "./repeat-talk";
 export * from "./structure";
 export * from "./tokens";
 export * from "./wpm";

@@ -1,5 +1,7 @@
 import { cache } from "react";
 import { getConfiguredAiProviders, type ConfiguredAiProviders } from "@/lib/ai/models";
+import { formatDateKeyShort } from "@/lib/date/camp-days";
+import type { SessionComparisonInput } from "@/lib/metrics/repeat-talk";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
@@ -26,11 +28,27 @@ export interface SessionCampSummary {
   emoji: string;
 }
 
+export interface SessionCategorySummary {
+  id: string;
+  name: string;
+  icon: string;
+}
+
+export interface SessionRetestBaselineSummary {
+  id: string;
+  topic: string;
+  localDate: string;
+  formattedDate: string;
+  metrics: SessionComparisonInput;
+}
+
 export interface SessionResultsBundle {
   session: PracticeSession;
   recordings: RecordingRecord[];
   metrics: MetricResultRecord[];
   camp: SessionCampSummary | null;
+  category: SessionCategorySummary | null;
+  retestBaseline: SessionRetestBaselineSummary | null;
   aiProviders: ConfiguredAiProviders;
   userLongPauseMs: number;
   userFillerWords: string[];
@@ -44,6 +62,7 @@ function mapSessionRow(row: SessionRow): PracticeSession {
     camp_id: row.camp_id,
     exercise_type: row.exercise_type as SessionExerciseType,
     category_id: row.category_id,
+    retest_of_session_id: row.retest_of_session_id,
     topic: row.topic,
     video_id: row.video_id,
     ai_clip_id: row.ai_clip_id,
@@ -133,34 +152,115 @@ export const getSessionResults = cache(
 
     if (sessionError || !sessionRow) return null;
 
-    const [{ data: recordingRows }, { data: metricRows }, { data: profile }, campRes] =
-      await Promise.all([
+    const [
+      { data: recordingRows },
+      { data: metricRows },
+      { data: profile },
+      campRes,
+      categoryRes,
+      baselineSessionRes,
+    ] = await Promise.all([
+      supabase
+        .from("recordings")
+        .select("*")
+        .eq("session_id", sessionRow.id)
+        .eq("user_id", user.id)
+        .order("round_index", { ascending: true })
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("metric_results")
+        .select("*")
+        .eq("session_id", sessionRow.id)
+        .eq("user_id", user.id),
+      supabase
+        .from("profiles")
+        .select("long_pause_ms, filler_words, timezone")
+        .eq("id", user.id)
+        .maybeSingle(),
+      sessionRow.camp_id
+        ? supabase
+            .from("camps")
+            .select("id, name, emoji")
+            .eq("id", sessionRow.camp_id)
+            .eq("user_id", user.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      sessionRow.category_id
+        ? supabase
+            .from("categories")
+            .select("id, name, icon")
+            .eq("id", sessionRow.category_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      sessionRow.retest_of_session_id
+        ? supabase
+            .from("practice_sessions")
+            .select("id, topic, local_date, comfort_score")
+            .eq("id", sessionRow.retest_of_session_id)
+            .eq("user_id", user.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+
+    let retestBaseline: SessionRetestBaselineSummary | null = null;
+    if (baselineSessionRes.data) {
+      const base = baselineSessionRes.data;
+      const [{ data: baseRecs }, { data: baseMetrics }] = await Promise.all([
         supabase
           .from("recordings")
-          .select("*")
-          .eq("session_id", sessionRow.id)
+          .select("id, round_index")
+          .eq("session_id", base.id)
           .eq("user_id", user.id)
-          .order("round_index", { ascending: true })
-          .order("created_at", { ascending: true }),
+          .order("round_index", { ascending: true }),
         supabase
           .from("metric_results")
-          .select("*")
-          .eq("session_id", sessionRow.id)
+          .select("recording_id, metric_key, value")
+          .eq("session_id", base.id)
           .eq("user_id", user.id),
-        supabase
-          .from("profiles")
-          .select("long_pause_ms, filler_words, timezone")
-          .eq("id", user.id)
-          .maybeSingle(),
-        sessionRow.camp_id
-          ? supabase
-              .from("camps")
-              .select("id, name, emoji")
-              .eq("id", sessionRow.camp_id)
-              .eq("user_id", user.id)
-              .maybeSingle()
-          : Promise.resolve({ data: null }),
       ]);
+
+      const lastBaseRecId = (baseRecs ?? [])[(baseRecs ?? []).length - 1]?.id ?? null;
+      const recMap = new Map<string, number>();
+      const sessMap = new Map<string, number>();
+      const avgBuckets = new Map<string, number[]>();
+
+      for (const m of baseMetrics ?? []) {
+        const val = Number(m.value);
+        if (m.recording_id === null) {
+          sessMap.set(m.metric_key, val);
+        } else {
+          if (m.recording_id === lastBaseRecId) {
+            recMap.set(m.metric_key, val);
+          }
+          const arr = avgBuckets.get(m.metric_key) ?? [];
+          arr.push(val);
+          avgBuckets.set(m.metric_key, arr);
+        }
+      }
+
+      const avg = (key: string): number | null => {
+        const arr = avgBuckets.get(key);
+        if (!arr || arr.length === 0) return null;
+        return Math.round((arr.reduce((s, v) => s + v, 0) / arr.length) * 10) / 10;
+      };
+
+      retestBaseline = {
+        id: base.id,
+        topic: base.topic,
+        localDate: base.local_date,
+        formattedDate: formatDateKeyShort(base.local_date),
+        metrics: {
+          wpm: recMap.get("wpm") ?? avg("wpm"),
+          longPausesPerMin: recMap.get("long_pauses_per_min") ?? avg("long_pauses_per_min"),
+          fillersPerMin: recMap.get("fillers_per_min") ?? avg("fillers_per_min"),
+          grammarScore: avg("grammar_score"),
+          pronScore: avg("pron_score"),
+          structureScore: avg("structure_score"),
+          comfort: base.comfort_score ?? sessMap.get("comfort") ?? null,
+          rtWpmGain: sessMap.get("rt_wpm_gain") ?? null,
+        },
+      };
+    }
 
     const recordingsWithUrls = await Promise.all(
       (recordingRows ?? []).map(async (rec) => {
@@ -182,6 +282,10 @@ export const getSessionResults = cache(
       camp: campRes.data
         ? { id: campRes.data.id, name: campRes.data.name, emoji: campRes.data.emoji }
         : null,
+      category: categoryRes.data
+        ? { id: categoryRes.data.id, name: categoryRes.data.name, icon: categoryRes.data.icon }
+        : null,
+      retestBaseline,
       aiProviders: getConfiguredAiProviders(),
       userLongPauseMs: profile?.long_pause_ms ?? 1000,
       userFillerWords: profile?.filler_words ?? [],

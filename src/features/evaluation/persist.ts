@@ -16,15 +16,26 @@ export async function updateEvaluationStage(
   sessionId: string,
   stage: Extract<RecordingStatus, "transcribing" | "analyzing">,
 ) {
+  const { data: parentSession } = await supabase
+    .from("practice_sessions")
+    .select("exercise_type, status")
+    .eq("id", sessionId)
+    .maybeSingle();
+
+  const shouldUpdateSessionStatus =
+    parentSession?.exercise_type !== "repeat_talk" || parentSession?.status !== "in_progress";
+
   await Promise.all([
     supabase
       .from("recordings")
       .update({ status: stage, error_message: null })
       .eq("id", recordingId),
-    supabase
-      .from("practice_sessions")
-      .update({ status: stage as SessionStatus })
-      .eq("id", sessionId),
+    shouldUpdateSessionStatus
+      ? supabase
+          .from("practice_sessions")
+          .update({ status: stage as SessionStatus })
+          .eq("id", sessionId)
+      : Promise.resolve(),
   ]);
 }
 
@@ -99,31 +110,54 @@ export async function persistCompletedEvaluation(
     }
   }
 
-  // 3. Recompute total session duration across its recordings and mark session done.
-  const { data: siblingRecordings } = await supabase
-    .from("recordings")
-    .select("duration_seconds, status")
-    .eq("session_id", input.sessionId);
+  // 3. Recompute total session duration across its recordings and resolve session status.
+  const [{ data: siblingRecordings }, { data: parentSession }] = await Promise.all([
+    supabase
+      .from("recordings")
+      .select("duration_seconds, status")
+      .eq("session_id", input.sessionId),
+    supabase
+      .from("practice_sessions")
+      .select("status, exercise_type, pattern")
+      .eq("id", input.sessionId)
+      .maybeSingle(),
+  ]);
 
   const totalDuration = Math.round(
     (siblingRecordings ?? []).reduce((sum, r) => sum + Number(r.duration_seconds || 0), 0) ||
       input.durationSeconds,
   );
-  const allDone =
+  const expectedRounds =
+    parentSession?.exercise_type === "repeat_talk" &&
+    Array.isArray(parentSession.pattern) &&
+    parentSession.pattern.length > 0
+      ? parentSession.pattern.length
+      : 1;
+
+  const doneCount = (siblingRecordings ?? []).filter((r) => r.status === "done").length;
+  const allUploadedDone =
     (siblingRecordings ?? []).length > 0 &&
     (siblingRecordings ?? []).every((r) => r.status === "done");
+  const allExpectedRoundsDone = allUploadedDone && doneCount >= expectedRounds;
+  const wasSessionAlreadyDone = parentSession?.status === "done";
+
+  const nextSessionStatus: SessionStatus = allExpectedRoundsDone
+    ? "done"
+    : parentSession?.exercise_type === "repeat_talk" && (siblingRecordings ?? []).length < expectedRounds
+      ? "in_progress"
+      : "processing";
 
   await supabase
     .from("practice_sessions")
     .update({
       duration_seconds: Math.max(1, totalDuration),
-      ended_at: new Date().toISOString(),
-      status: allDone ? "done" : "processing",
+      ended_at: allExpectedRoundsDone ? new Date().toISOString() : null,
+      status: nextSessionStatus,
     })
     .eq("id", input.sessionId);
 
-  // 4. Increment user_stats counters once on first completion (full streak/points engine in Phase 8).
-  if (!input.wasAlreadyDone && allDone) {
+  // 4. Increment user_stats counters once on first transition to done (full streak/points engine in Phase 8).
+  if (!wasSessionAlreadyDone && !input.wasAlreadyDone && allExpectedRoundsDone) {
     try {
       const admin = createAdminClient();
       const { data: currentStats } = await admin
@@ -154,11 +188,22 @@ export async function markEvaluationFailed(
   message: string,
 ) {
   const safeMessage = message.slice(0, 500);
+  const { data: parentSession } = await supabase
+    .from("practice_sessions")
+    .select("exercise_type, status")
+    .eq("id", sessionId)
+    .maybeSingle();
+
+  const keepInProgress =
+    parentSession?.exercise_type === "repeat_talk" && parentSession?.status === "in_progress";
+
   await Promise.all([
     supabase
       .from("recordings")
       .update({ status: "failed", error_message: safeMessage })
       .eq("id", recordingId),
-    supabase.from("practice_sessions").update({ status: "failed" }).eq("id", sessionId),
+    keepInProgress
+      ? Promise.resolve()
+      : supabase.from("practice_sessions").update({ status: "failed" }).eq("id", sessionId),
   ]);
 }

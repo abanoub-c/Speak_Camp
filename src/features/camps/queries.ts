@@ -205,3 +205,103 @@ export const getCampById = cache(
     return mapCampWithDetails(data as unknown as CampRowWithRelations, localToday);
   },
 );
+
+export interface CampCompletionSummary {
+  completionMap: Record<string, "done" | "partial">;
+  completedDateKeys: string[];
+  todayShadowingMinutes: number;
+  todayRepeatTalkSessions: number;
+}
+
+/**
+ * Evaluates completed & partial practice days for a camp from its finished `practice_sessions`.
+ */
+export const getCampCompletionSummary = cache(
+  async (camp: CampWithDetails, localToday: string): Promise<CampCompletionSummary> => {
+    if (!isSupabaseConfigured()) {
+      return {
+        completionMap: {},
+        completedDateKeys: [],
+        todayShadowingMinutes: 0,
+        todayRepeatTalkSessions: 0,
+      };
+    }
+
+    const supabase = await createClient();
+    const { data: claimsData } = await supabase.auth.getClaims();
+    const userId = claimsData?.claims?.sub;
+    if (!userId) {
+      return {
+        completionMap: {},
+        completedDateKeys: [],
+        todayShadowingMinutes: 0,
+        todayRepeatTalkSessions: 0,
+      };
+    }
+
+    const { data: rows } = await supabase
+      .from("practice_sessions")
+      .select("local_date, exercise_type, duration_seconds")
+      .eq("user_id", userId)
+      .eq("camp_id", camp.id)
+      .eq("status", "done");
+
+    const byDate = new Map<
+      string,
+      { shadowingSeconds: number; repeatTalkCount: number }
+    >();
+
+    for (const row of rows ?? []) {
+      const entry = byDate.get(row.local_date) ?? {
+        shadowingSeconds: 0,
+        repeatTalkCount: 0,
+      };
+      if (row.exercise_type === "shadowing") {
+        entry.shadowingSeconds += Math.max(0, row.duration_seconds);
+      } else if (row.exercise_type === "repeat_talk") {
+        entry.repeatTalkCount += 1;
+      }
+      byDate.set(row.local_date, entry);
+    }
+
+    const shadowingEx = camp.exercises.find((e) => e.exercise_type === "shadowing");
+    const rtEx = camp.exercises.find((e) => e.exercise_type === "repeat_talk");
+
+    const completionMap: Record<string, "done" | "partial"> = {};
+    const completedDateKeys: string[] = [];
+
+    for (const [dateKey, stats] of byDate.entries()) {
+      let requiredTasks = 0;
+      let doneTasks = 0;
+      let anyProgress = false;
+
+      if (shadowingEx?.exercise_type === "shadowing") {
+        requiredTasks += 1;
+        const mins = Math.round(stats.shadowingSeconds / 60);
+        if (mins > 0) anyProgress = true;
+        if (mins >= shadowingEx.settings.dailyMinutes) doneTasks += 1;
+      }
+
+      if (rtEx?.exercise_type === "repeat_talk") {
+        requiredTasks += 1;
+        if (stats.repeatTalkCount > 0) anyProgress = true;
+        if (stats.repeatTalkCount >= rtEx.settings.sessionsPerDay) doneTasks += 1;
+      }
+
+      if (requiredTasks > 0 && doneTasks >= requiredTasks) {
+        completionMap[dateKey] = "done";
+        completedDateKeys.push(dateKey);
+      } else if (anyProgress || doneTasks > 0) {
+        completionMap[dateKey] = "partial";
+      }
+    }
+
+    const todayStats = byDate.get(localToday);
+    return {
+      completionMap,
+      completedDateKeys,
+      todayShadowingMinutes: todayStats ? Math.round(todayStats.shadowingSeconds / 60) : 0,
+      todayRepeatTalkSessions: todayStats ? todayStats.repeatTalkCount : 0,
+    };
+  },
+);

@@ -458,6 +458,7 @@ export interface AiAnalysisPayload {
 export interface StoredRecordingAnalysis {
   ai: AiAnalysisPayload;
   pronunciation: PronunciationResult;
+  contentRetention?: ContentRetentionDetail;
   meta: {
     sttProvider: string;
     analysisProvider: string;
@@ -476,6 +477,7 @@ export interface PracticeSession {
   camp_id: string | null;
   exercise_type: SessionExerciseType;
   category_id: string | null;
+  retest_of_session_id: string | null;
   topic: string;
   video_id: string | null;
   ai_clip_id: string | null;
@@ -491,6 +493,37 @@ export interface PracticeSession {
   points_awarded: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface CategoryRecord {
+  id: string;
+  user_id: string | null;
+  exercise_type: "repeat_talk" | "shadowing" | "free_talk";
+  name: string;
+  icon: string;
+  color: CampColorKey;
+  is_custom: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TopicRecord {
+  id: string;
+  category_id: string;
+  user_id: string | null;
+  prompt: string;
+  cefr_level: CefrLevel;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ContentRetentionDetail {
+  retentionScore: number;
+  retainedIdeas: string[];
+  droppedIdeas: string[];
+  summary: string;
+  provider: string;
 }
 
 export interface RecordingRecord {
