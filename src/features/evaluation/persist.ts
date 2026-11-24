@@ -1,10 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { awardGamificationForSession } from "@/features/gamification/engine";
+import {
+  reconcileMistakeCleanSessions,
+  recordMistakesForRecording,
+} from "@/features/mistakes/persist";
 import type { MetricResultEntry } from "@/lib/metrics";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database, Json } from "@/types/database";
 import type {
   GamificationRewardSummary,
+  PauseSegment,
   RecordingStatus,
   SessionExerciseType,
   SessionStatus,
@@ -68,6 +73,10 @@ export interface PersistCompletedEvaluationInput {
   localDate: string;
   exerciseType: SessionExerciseType;
   durationSeconds: number;
+  transcript?: string;
+  pauses?: readonly PauseSegment[];
+  longPauseMs?: number;
+  userFillerWords?: readonly string[];
   analysis: StoredRecordingAnalysis;
   metricEntries: MetricResultEntry[];
   wasAlreadyDone: boolean;
@@ -163,6 +172,22 @@ export async function persistCompletedEvaluation(
     })
     .eq("id", input.sessionId);
 
+  // 3b. Extract & group recurring mistakes for Fix Your Mistakes (non-fatal if migration not applied yet).
+  try {
+    await recordMistakesForRecording(supabase, {
+      recordingId: input.recordingId,
+      userId: input.userId,
+      transcript: input.transcript ?? "",
+      durationSeconds: input.durationSeconds,
+      analysis: input.analysis,
+      pauses: input.pauses,
+      longPauseMs: input.longPauseMs,
+      userFillerWords: input.userFillerWords,
+    });
+  } catch {
+    // Non-fatal so evaluation completes cleanly even before Phase 9 SQL is run.
+  }
+
   // 4. Increment user_stats counters once on first transition to done, then run full Phase 8 gamification engine.
   if (!wasSessionAlreadyDone && !input.wasAlreadyDone && allExpectedRoundsDone) {
     try {
@@ -197,6 +222,36 @@ export async function persistCompletedEvaluation(
       campId: input.campId,
       exerciseType: input.exerciseType,
     });
+
+    // Reconcile clean-session mastery counters for practicing mistakes once on first session completion.
+    if (!wasSessionAlreadyDone && !input.wasAlreadyDone) {
+      try {
+        const { newlyMasteredRewards } = await reconcileMistakeCleanSessions(
+          supabase,
+          input.userId,
+          input.sessionId,
+        );
+        if (newlyMasteredRewards.length > 0) {
+          for (const masteryReward of newlyMasteredRewards) {
+            if (!gamification) {
+              gamification = masteryReward;
+            } else {
+              gamification.totalPointsAwarded += masteryReward.totalPointsAwarded;
+              gamification.breakdown.push(...masteryReward.breakdown);
+              gamification.newBalance = masteryReward.newBalance;
+              gamification.newLifetimePoints = masteryReward.newLifetimePoints;
+              if (masteryReward.newLevel > gamification.newLevel) {
+                gamification.newLevel = masteryReward.newLevel;
+                gamification.newLevelTitle = masteryReward.newLevelTitle;
+                gamification.leveledUp = true;
+              }
+            }
+          }
+        }
+      } catch {
+        // Non-fatal if Phase 9 tables are not created yet.
+      }
+    }
   }
 
   return gamification;

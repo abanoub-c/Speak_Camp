@@ -270,6 +270,59 @@ export type Database = {
         }
         Relationships: []
       }
+      drill_attempts: {
+        Row: {
+          audio_path: string | null
+          created_at: string
+          feedback: string
+          id: string
+          item_kind: string
+          item_prompt: string
+          mistake_id: string
+          passed: boolean
+          score: number | null
+          target_answer: string
+          transcript: string
+          user_id: string
+        }
+        Insert: {
+          audio_path?: string | null
+          created_at?: string
+          feedback?: string
+          id?: string
+          item_kind?: string
+          item_prompt: string
+          mistake_id: string
+          passed?: boolean
+          score?: number | null
+          target_answer?: string
+          transcript?: string
+          user_id: string
+        }
+        Update: {
+          audio_path?: string | null
+          created_at?: string
+          feedback?: string
+          id?: string
+          item_kind?: string
+          item_prompt?: string
+          mistake_id?: string
+          passed?: boolean
+          score?: number | null
+          target_answer?: string
+          transcript?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "drill_attempts_mistake_id_fkey"
+            columns: ["mistake_id"]
+            isOneToOne: false
+            referencedRelation: "mistakes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       metric_results: {
         Row: {
           camp_id: string | null
@@ -330,6 +383,114 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      mistake_occurrences: {
+        Row: {
+          context: string
+          correction: string
+          created_at: string
+          id: string
+          mistake_id: string
+          original: string
+          recording_id: string | null
+          user_id: string
+        }
+        Insert: {
+          context?: string
+          correction?: string
+          created_at?: string
+          id?: string
+          mistake_id: string
+          original?: string
+          recording_id?: string | null
+          user_id: string
+        }
+        Update: {
+          context?: string
+          correction?: string
+          created_at?: string
+          id?: string
+          mistake_id?: string
+          original?: string
+          recording_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mistake_occurrences_mistake_id_fkey"
+            columns: ["mistake_id"]
+            isOneToOne: false
+            referencedRelation: "mistakes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mistake_occurrences_recording_id_fkey"
+            columns: ["recording_id"]
+            isOneToOne: false
+            referencedRelation: "recordings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mistakes: {
+        Row: {
+          clean_sessions_since_practice: number
+          consecutive_drill_passes: number
+          created_at: string
+          drill_pack: Json | null
+          examples: Json
+          explanation: string
+          id: string
+          key: string
+          last_practiced_at: string | null
+          last_seen_at: string
+          mastered_at: string | null
+          occurrences: number
+          status: string
+          title: string
+          type: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          clean_sessions_since_practice?: number
+          consecutive_drill_passes?: number
+          created_at?: string
+          drill_pack?: Json | null
+          examples?: Json
+          explanation?: string
+          id?: string
+          key: string
+          last_practiced_at?: string | null
+          last_seen_at?: string
+          mastered_at?: string | null
+          occurrences?: number
+          status?: string
+          title: string
+          type: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          clean_sessions_since_practice?: number
+          consecutive_drill_passes?: number
+          created_at?: string
+          drill_pack?: Json | null
+          examples?: Json
+          explanation?: string
+          id?: string
+          key?: string
+          last_practiced_at?: string | null
+          last_seen_at?: string
+          mastered_at?: string | null
+          occurrences?: number
+          status?: string
+          title?: string
+          type?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       points_ledger: {
         Row: {

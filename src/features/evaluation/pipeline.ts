@@ -249,7 +249,7 @@ export async function runEvaluationPipeline(
       },
     };
 
-    // Stage 4: Persist metrics, mark done, and run gamification awards
+    // Stage 4: Persist metrics, mistakes, mark done, and run gamification awards
     const gamification = await persistCompletedEvaluation(supabase, {
       recordingId: recording.id,
       sessionId: session.id,
@@ -258,6 +258,10 @@ export async function runEvaluationPipeline(
       localDate: session.local_date,
       exerciseType: session.exercise_type as SessionExerciseType,
       durationSeconds: durationSec,
+      transcript: stt.text,
+      pauses,
+      longPauseMs,
+      userFillerWords: fillerWords,
       analysis: storedAnalysis,
       metricEntries,
       wasAlreadyDone,

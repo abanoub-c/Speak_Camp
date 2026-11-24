@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -15,6 +16,7 @@ import {
   Lightbulb,
   Loader2,
   Mic,
+  Plus,
   RefreshCw,
   Repeat,
   RotateCcw,
@@ -44,6 +46,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { toast } from "@/components/ui/sonner";
 import { deleteSessionAction, updateSessionNotesAction } from "@/features/evaluation/actions";
 import type { SessionResultsBundle } from "@/features/evaluation/queries";
+import { addMistakeTargetAction } from "@/features/mistakes/actions";
+import { normalizeMistakeIdentity } from "@/features/mistakes/lib/extract";
 import {
   createRepeatTalkSessionAction,
   finalizeRepeatTalkSessionAction,
@@ -101,6 +105,7 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
     aiProviders,
     userLongPauseMs,
     userFillerWords,
+    mistakeIdByKey,
   } = bundle;
 
   const isRepeatTalk = session.exercise_type === "repeat_talk";
@@ -122,6 +127,8 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
   const [savingNotes, setSavingNotes] = React.useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
+  const [trackedMistakes, setTrackedMistakes] = React.useState(mistakeIdByKey);
+  const [addingMistakeKey, setAddingMistakeKey] = React.useState<string | null>(null);
 
   const recording = recordings[activeRoundIdx] ?? recordings[0] ?? null;
 
@@ -253,6 +260,39 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
     router.push(
       `/repeat-talk/session/${res.data.sessionId}?prep=${res.data.prepSeconds}&provider=${providerMode}`,
     );
+  }
+
+  async function handleAddPatternToMistakes(m: {
+    type: "grammar" | "pronunciation" | "filler" | "pause" | "structure" | "vocabulary";
+    key: string;
+    title: string;
+    original: string;
+    correction: string;
+  }) {
+    const identity = normalizeMistakeIdentity(m.type, m.key, m.title);
+    setAddingMistakeKey(identity.key);
+    const res = await addMistakeTargetAction({
+      type: m.type,
+      key: identity.key,
+      title: identity.title,
+      explanation: "",
+      original: m.original,
+      correction: m.correction,
+      context: "",
+      recordingId: recording?.id ?? null,
+    });
+    setAddingMistakeKey(null);
+
+    if (!res.success || !res.data) {
+      toast.error(res.error ?? "Could not add to Fix Your Mistakes.");
+      return;
+    }
+
+    setTrackedMistakes((prev) => ({
+      ...prev,
+      [identity.key]: { id: res.data!.mistakeId, status: "open" },
+    }));
+    toast.success(`Added "${identity.title}" to Fix Your Mistakes.`);
   }
 
   async function handleRecomputeRepeatTalkSummary() {
@@ -1092,29 +1132,67 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
                     <Wrench className="h-5 w-5 text-m-grammar" aria-hidden="true" />
                     <h2 className="text-[17px] font-semibold text-text">Patterns spotted</h2>
                   </div>
-                  <Badge variant="default">{analysis.ai.mistakes.length}</Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="default">{analysis.ai.mistakes.length}</Badge>
+                    <Link
+                      href="/fix-mistakes"
+                      className="text-[12px] font-semibold text-primary hover:underline"
+                    >
+                      Fix Mistakes
+                    </Link>
+                  </div>
                 </div>
 
                 {analysis.ai.mistakes.length > 0 ? (
                   <ul className="space-y-2.5">
-                    {analysis.ai.mistakes.map((m, idx) => (
-                      <li
-                        key={`${m.key}-${idx}`}
-                        className="rounded-[var(--radius-sm)] border border-border bg-bg-subtle p-3 text-[13px]"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-text">{m.title}</span>
-                          <Badge variant="default">{m.type}</Badge>
-                        </div>
-                        {m.original && m.correction && (
-                          <p className="mt-1.5 text-[12px] text-text-muted">
-                            <span className="text-danger line-through">{m.original}</span>{" "}
-                            <span aria-hidden="true">→</span>{" "}
-                            <span className="font-medium text-accent">{m.correction}</span>
-                          </p>
-                        )}
-                      </li>
-                    ))}
+                    {analysis.ai.mistakes.map((m, idx) => {
+                      const identity = normalizeMistakeIdentity(m.type, m.key, m.title);
+                      const tracked = trackedMistakes[identity.key];
+                      const isAdding = addingMistakeKey === identity.key;
+
+                      return (
+                        <li
+                          key={`${m.key}-${idx}`}
+                          className="space-y-2 rounded-[var(--radius-sm)] border border-border bg-bg-subtle p-3 text-[13px]"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-text">{identity.title}</span>
+                            <Badge variant="default">{m.type}</Badge>
+                          </div>
+                          {m.original && m.correction && (
+                            <p className="text-[12px] text-text-muted">
+                              <span className="text-danger line-through">{m.original}</span>{" "}
+                              <span aria-hidden="true">→</span>{" "}
+                              <span className="font-medium text-accent">{m.correction}</span>
+                            </p>
+                          )}
+                          <div className="flex items-center justify-end pt-0.5">
+                            {tracked ? (
+                              <Button asChild size="sm" variant="secondary">
+                                <Link
+                                  href={`/fix-mistakes/${tracked.id}`}
+                                  className="inline-flex items-center gap-1"
+                                >
+                                  Drill this
+                                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                </Link>
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                loading={isAdding}
+                                onClick={() => void handleAddPatternToMistakes(m)}
+                                iconLeft={<Plus className="h-3.5 w-3.5" />}
+                              >
+                                Add to Fix Mistakes
+                              </Button>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
                   <p className="rounded-[var(--radius-md)] border border-dashed border-border p-4 text-[13px] text-text-muted">

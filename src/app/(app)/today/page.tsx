@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCampCompletionSummary, getUserCamps } from "@/features/camps/queries";
 import { getTodayPracticeSummaries } from "@/features/evaluation/queries";
+import { getTopActiveMistakeSummary } from "@/features/mistakes/queries";
 import { getCurrentUserData } from "@/features/profile/queries";
 import { CurrentCampCard } from "@/features/today/components/CurrentCampCard";
 import { LevelProgressStrip } from "@/features/today/components/LevelProgressStrip";
@@ -31,10 +32,11 @@ export default async function TodayPage() {
   const { profile, stats } = userData;
   const localToday = getLocalToday(profile.timezone);
 
-  const [camps, dbQuotes, todaySessionsRaw] = await Promise.all([
+  const [camps, dbQuotes, todaySessionsRaw, mistakeSummary] = await Promise.all([
     getUserCamps(profile.timezone),
     getQuotes(),
     getTodayPracticeSummaries(localToday),
+    getTopActiveMistakeSummary(),
   ]);
 
   const campExerciseSessions = todaySessionsRaw.filter(
@@ -93,7 +95,7 @@ export default async function TodayPage() {
       <TodayTasksCard result={todayTasks} />
 
       {/* Row 4: Quick start free practice buttons */}
-      <QuickStartGrid />
+      <QuickStartGrid mistakeSummary={mistakeSummary} />
 
       {/* Row 5: Small points & level progress strip */}
       <LevelProgressStrip

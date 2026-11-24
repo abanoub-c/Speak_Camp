@@ -737,3 +737,92 @@ export interface GamificationRewardSummary {
     qualifiedToday: boolean;
   };
 }
+
+export const MISTAKE_STATUSES = ["open", "practicing", "mastered"] as const;
+export type MistakeStatus = (typeof MISTAKE_STATUSES)[number];
+
+export const DRILL_ITEM_KINDS = ["say_sentence", "transform", "mini_talk"] as const;
+export type DrillItemKind = (typeof DRILL_ITEM_KINDS)[number];
+
+export interface MistakeExampleItem {
+  sentence: string;
+  highlight: string;
+  note: string;
+}
+
+export interface DrillItem {
+  id: string;
+  kind: DrillItemKind;
+  instruction: string;
+  prompt: string;
+  hint: string;
+  targetAnswer: string;
+  targetSeconds?: number;
+}
+
+export interface MistakeDrillPack {
+  generatedAt: string;
+  cefrLevel: CefrLevel;
+  provider: string;
+  items: DrillItem[];
+}
+
+export interface MistakeRecord {
+  id: string;
+  user_id: string;
+  type: MistakeType;
+  key: string;
+  title: string;
+  explanation: string;
+  examples: MistakeExampleItem[];
+  drill_pack: MistakeDrillPack | null;
+  occurrences: number;
+  last_seen_at: string;
+  status: MistakeStatus;
+  consecutive_drill_passes: number;
+  clean_sessions_since_practice: number;
+  last_practiced_at: string | null;
+  mastered_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MistakeOccurrenceRecord {
+  id: string;
+  mistake_id: string;
+  user_id: string;
+  recording_id: string | null;
+  session_id?: string | null;
+  session_topic?: string | null;
+  original: string;
+  correction: string;
+  context: string;
+  created_at: string;
+}
+
+export interface DrillAttemptRecord {
+  id: string;
+  mistake_id: string;
+  user_id: string;
+  item_kind: DrillItemKind;
+  item_prompt: string;
+  target_answer: string;
+  audio_path: string | null;
+  transcript: string;
+  passed: boolean;
+  score: number | null;
+  feedback: string;
+  created_at: string;
+  signed_audio_url?: string | null;
+}
+
+export interface MistakeListItem extends MistakeRecord {
+  priorityScore: number;
+  priorityTier: "high" | "medium" | "low";
+  latestOccurrence: {
+    original: string;
+    correction: string;
+    context: string;
+  } | null;
+  drillAttemptCount: number;
+}

@@ -94,11 +94,11 @@
 - **Demo:** earn points, level up, buy and equip a skin, buy a streak freeze.
 
 ## Phase 9 — Fix Your Mistakes
-- [ ] Migration: mistakes, mistake_occurrences, drill_attempts
-- [ ] Mistake extraction & grouping from analysis
-- [ ] Fix Mistakes page: ranked problems (frequency × recency), filters by type
-- [ ] Drill page: explanation, examples, user's past errors, 5–10 AI-generated spoken drill items evaluated by AI
-- [ ] Mastery logic + points
+- [x] Migration: mistakes, mistake_occurrences, drill_attempts
+- [x] Mistake extraction & grouping from analysis
+- [x] Fix Mistakes page: ranked problems (frequency × recency), filters by type
+- [x] Drill page: explanation, examples, user's past errors, 5–10 AI-generated spoken drill items evaluated by AI
+- [x] Mastery logic + points
 - **Demo:** pick "Subject–verb agreement", complete drill, see status move to practicing/mastered.
 
 ## Phase 10 — Notifications & PWA

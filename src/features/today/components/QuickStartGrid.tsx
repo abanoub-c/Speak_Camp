@@ -33,7 +33,19 @@ const QUICK_START_ITEMS = [
   },
 ] as const;
 
-export function QuickStartGrid() {
+export interface QuickStartGridProps {
+  mistakeSummary?: {
+    activeCount: number;
+    topMistake: { id: string; title: string } | null;
+  };
+}
+
+export function QuickStartGrid({ mistakeSummary }: QuickStartGridProps = {}) {
+  const fixSubtitle =
+    mistakeSummary && mistakeSummary.activeCount > 0 && mistakeSummary.topMistake
+      ? `${mistakeSummary.activeCount} active · Top: ${mistakeSummary.topMistake.title}`
+      : "Pick one recurring problem and drill it";
+
   return (
     <section aria-label="Quick start free practice" className="space-y-3">
       <h2 className="text-[12px] font-semibold uppercase tracking-[0.08em] text-text-muted">
@@ -43,6 +55,7 @@ export function QuickStartGrid() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {QUICK_START_ITEMS.map((item) => {
           const Icon = item.icon;
+          const subtitle = item.href === "/fix-mistakes" ? fixSubtitle : item.subtitle;
           return (
             <Link
               key={item.href}
@@ -68,7 +81,7 @@ export function QuickStartGrid() {
 
               <div className="mt-4">
                 <p className="text-[16px] font-bold text-text">{item.title}</p>
-                <p className="mt-0.5 text-[13px] text-text-muted">{item.subtitle}</p>
+                <p className="mt-0.5 line-clamp-2 text-[13px] text-text-muted">{subtitle}</p>
               </div>
             </Link>
           );

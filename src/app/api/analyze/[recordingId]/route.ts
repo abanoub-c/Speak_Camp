@@ -129,6 +129,7 @@ export async function POST(request: Request, context: RouteContext) {
     revalidatePath("/", "layout");
     revalidatePath("/today");
     revalidatePath("/progress");
+    revalidatePath("/fix-mistakes");
     revalidatePath("/shop");
 
     return NextResponse.json({

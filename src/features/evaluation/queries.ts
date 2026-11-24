@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { getUserMistakeIdByKeyMap } from "@/features/mistakes/queries";
 import { getConfiguredAiProviders, type ConfiguredAiProviders } from "@/lib/ai/models";
 import { formatDateKeyShort } from "@/lib/date/camp-days";
 import type { SessionComparisonInput } from "@/lib/metrics/repeat-talk";
@@ -7,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 import type {
   MetricResultRecord,
+  MistakeStatus,
   PauseSegment,
   PracticeSession,
   RecordingRecord,
@@ -53,6 +55,7 @@ export interface SessionResultsBundle {
   userLongPauseMs: number;
   userFillerWords: string[];
   userTimezone: string;
+  mistakeIdByKey: Record<string, { id: string; status: MistakeStatus }>;
 }
 
 function mapSessionRow(row: SessionRow): PracticeSession {
@@ -262,18 +265,21 @@ export const getSessionResults = cache(
       };
     }
 
-    const recordingsWithUrls = await Promise.all(
-      (recordingRows ?? []).map(async (rec) => {
-        let signedUrl: string | null = null;
-        if (rec.audio_path) {
-          const { data: signed } = await supabase.storage
-            .from("recordings")
-            .createSignedUrl(rec.audio_path, 3600);
-          signedUrl = signed?.signedUrl ?? null;
-        }
-        return mapRecordingRow(rec, signedUrl);
-      }),
-    );
+    const [recordingsWithUrls, mistakeIdByKey] = await Promise.all([
+      Promise.all(
+        (recordingRows ?? []).map(async (rec) => {
+          let signedUrl: string | null = null;
+          if (rec.audio_path) {
+            const { data: signed } = await supabase.storage
+              .from("recordings")
+              .createSignedUrl(rec.audio_path, 3600);
+            signedUrl = signed?.signedUrl ?? null;
+          }
+          return mapRecordingRow(rec, signedUrl);
+        }),
+      ),
+      getUserMistakeIdByKeyMap(),
+    ]);
 
     return {
       session: mapSessionRow(sessionRow),
@@ -290,6 +296,7 @@ export const getSessionResults = cache(
       userLongPauseMs: profile?.long_pause_ms ?? 1000,
       userFillerWords: profile?.filler_words ?? [],
       userTimezone: profile?.timezone ?? "UTC",
+      mistakeIdByKey,
     };
   },
 );
