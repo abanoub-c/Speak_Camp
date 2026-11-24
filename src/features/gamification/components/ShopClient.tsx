@@ -101,19 +101,19 @@ export function ShopClient({ initialData, initialTab }: ShopClientProps) {
     initialData.activeTheme,
   ]);
 
-  // Restore equipped theme if user navigates away while live-previewing a locked skin
+  // Keep a ref to the user's real equipped theme so live preview cleanup restores it cleanly
   const activeThemeRef = React.useRef(activeTheme);
   activeThemeRef.current = activeTheme;
-  const previewThemeRef = React.useRef(previewTheme);
-  previewThemeRef.current = previewTheme;
 
+  // Apply locked-skin live preview directly on <html> without polluting localStorage.
+  // Automatically restores the equipped theme on exit, switch, or unmount.
   React.useEffect(() => {
+    if (!previewTheme) return;
+    document.documentElement.setAttribute("data-theme", previewTheme);
     return () => {
-      if (previewThemeRef.current) {
-        setTheme(activeThemeRef.current);
-      }
+      document.documentElement.setAttribute("data-theme", activeThemeRef.current);
     };
-  }, [setTheme]);
+  }, [previewTheme]);
 
   const themeItems = React.useMemo(
     () => initialData.items.filter((i) => i.kind === "theme"),
@@ -139,18 +139,11 @@ export function ShopClient({ initialData, initialTab }: ShopClientProps) {
   const doublePointsRemaining = formatRemainingDuration(initialData.doublePointsUntil);
 
   function handlePreviewTheme(themeKey: ThemeKey) {
-    if (previewTheme === themeKey) {
-      setPreviewTheme(null);
-      setTheme(activeTheme);
-      return;
-    }
-    setPreviewTheme(themeKey);
-    setTheme(themeKey);
+    setPreviewTheme((prev) => (prev === themeKey ? null : themeKey));
   }
 
   function handleExitPreview() {
     setPreviewTheme(null);
-    setTheme(activeTheme);
   }
 
   async function handleConfirmPurchase() {
@@ -173,16 +166,18 @@ export function ShopClient({ initialData, initialTab }: ShopClientProps) {
     });
     setConfirmItem(null);
 
-    // If user purchased a theme, offer instant equip (auto-equip if they were previewing it)
+    // If user purchased a theme, auto-equip it smoothly
     if (target.kind === "theme" && target.payload.themeKey) {
       const skinKey = target.payload.themeKey;
-      setPreviewTheme(null);
       const equipRes = await equipThemeAction(skinKey);
       if (equipRes.ok) {
+        activeThemeRef.current = skinKey;
         setActiveTheme(skinKey);
+        setPreviewTheme(null);
         setTheme(skinKey);
         toast.success(`Unlocked & equipped ${target.name}!`);
       } else {
+        setPreviewTheme(null);
         toast.success(`Unlocked ${target.name}!`);
       }
     } else if (target.slug === "streak-freeze") {
@@ -210,8 +205,9 @@ export function ShopClient({ initialData, initialTab }: ShopClientProps) {
       return;
     }
 
-    setPreviewTheme(null);
+    activeThemeRef.current = themeKey;
     setActiveTheme(themeKey);
+    setPreviewTheme(null);
     setTheme(themeKey);
     toast.success(`Switched theme to ${SKIN_BY_KEY[themeKey].name}.`);
     router.refresh();
