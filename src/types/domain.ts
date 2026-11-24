@@ -315,3 +315,213 @@ export interface Quote {
   text: string;
   author: string;
 }
+
+export const SESSION_EXERCISE_TYPES = [
+  "shadowing",
+  "repeat_talk",
+  "free_talk",
+  "read_aloud",
+] as const;
+export type SessionExerciseType = (typeof SESSION_EXERCISE_TYPES)[number];
+
+export const RECORDING_STATUSES = [
+  "uploading",
+  "uploaded",
+  "transcribing",
+  "analyzing",
+  "processing",
+  "done",
+  "failed",
+] as const;
+export type RecordingStatus = (typeof RECORDING_STATUSES)[number];
+
+export const SESSION_STATUSES = [
+  "in_progress",
+  "uploading",
+  "transcribing",
+  "analyzing",
+  "processing",
+  "done",
+  "failed",
+] as const;
+export type SessionStatus = (typeof SESSION_STATUSES)[number];
+
+export const AI_PROVIDER_MODES = ["auto", "gemini", "groq"] as const;
+export type AiProviderMode = (typeof AI_PROVIDER_MODES)[number];
+
+export interface PauseSegment {
+  start: number;
+  end: number;
+}
+
+export interface WordTiming {
+  w: string;
+  start: number;
+  end: number;
+  conf?: number;
+}
+
+export type SentenceType =
+  | "simple"
+  | "compound"
+  | "complex"
+  | "compound_complex"
+  | "fragment"
+  | "run_on";
+
+export interface AnalyzedSentence {
+  text: string;
+  type: SentenceType;
+  clauses: number;
+}
+
+export interface GrammarErrorItem {
+  original: string;
+  correction: string;
+  category: string;
+  explanation: string;
+}
+
+export interface FillerOccurrence {
+  word: string;
+  index: number;
+}
+
+export type RepairKind = "false_start" | "repetition" | "reformulation";
+
+export interface RepairItem {
+  text: string;
+  kind: RepairKind;
+}
+
+export interface VocabularyEstimate {
+  b2PlusRatio: number;
+  cefrEstimate: CefrLevel;
+}
+
+export interface CoherenceEstimate {
+  score: number;
+  comment: string;
+}
+
+export type MistakeType =
+  | "grammar"
+  | "pronunciation"
+  | "filler"
+  | "pause"
+  | "structure"
+  | "vocabulary";
+
+export interface ExtractedMistake {
+  type: MistakeType;
+  key: string;
+  title: string;
+  original: string;
+  correction: string;
+}
+
+export interface AiFeedbackSummary {
+  strengths: string[];
+  improvements: string[];
+  tip: string;
+}
+
+export interface MispronouncedWord {
+  word: string;
+  accuracy: number;
+  issue?: string;
+}
+
+export interface PronunciationResult {
+  pronScore: number;
+  pronAccuracy: number;
+  pronFluency: number;
+  pronProsody: number;
+  mispronouncedWords: MispronouncedWord[];
+  estimate: boolean;
+  provider: string;
+}
+
+export interface AiAnalysisPayload {
+  sentences: AnalyzedSentence[];
+  grammarErrors: GrammarErrorItem[];
+  fillers: FillerOccurrence[];
+  repairs: RepairItem[];
+  linkers: string[];
+  vocabulary: VocabularyEstimate;
+  coherence: CoherenceEstimate;
+  contentIdeas: string[];
+  mistakes: ExtractedMistake[];
+  feedback: AiFeedbackSummary;
+}
+
+export interface StoredRecordingAnalysis {
+  ai: AiAnalysisPayload;
+  pronunciation: PronunciationResult;
+  meta: {
+    sttProvider: string;
+    analysisProvider: string;
+    pronunciationProvider: string;
+    fallbackUsed: boolean;
+    trimmedDurationSec: number;
+    speakingTimeSec: number;
+    wordCount: number;
+    evaluatedAt: string;
+  };
+}
+
+export interface PracticeSession {
+  id: string;
+  user_id: string;
+  camp_id: string | null;
+  exercise_type: SessionExerciseType;
+  category_id: string | null;
+  topic: string;
+  video_id: string | null;
+  ai_clip_id: string | null;
+  pattern: number[] | null;
+  started_at: string;
+  ended_at: string | null;
+  duration_seconds: number;
+  local_date: string;
+  comfort_score: number | null;
+  difficulty: number | null;
+  notes: string;
+  status: SessionStatus;
+  points_awarded: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RecordingRecord {
+  id: string;
+  session_id: string;
+  user_id: string;
+  round_index: number;
+  target_seconds: number | null;
+  audio_path: string;
+  duration_seconds: number;
+  mime_type: string;
+  transcript: string | null;
+  words: WordTiming[] | null;
+  pauses: PauseSegment[];
+  analysis: StoredRecordingAnalysis | null;
+  status: RecordingStatus;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+  signed_audio_url?: string | null;
+}
+
+export interface MetricResultRecord {
+  id: string;
+  recording_id: string | null;
+  session_id: string;
+  user_id: string;
+  camp_id: string | null;
+  metric_key: string;
+  value: number;
+  local_date: string;
+  exercise_type: SessionExerciseType;
+  created_at: string;
+}

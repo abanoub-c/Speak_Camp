@@ -1,8 +1,15 @@
 import * as React from "react";
 import Link from "next/link";
-import { ArrowUpRight, Headphones, Repeat, Wrench } from "lucide-react";
+import { ArrowUpRight, Headphones, Mic, Repeat, Wrench } from "lucide-react";
 
 const QUICK_START_ITEMS = [
+  {
+    href: "/practice/free-talk",
+    title: "Free Talk",
+    subtitle: "Record 1 min & get instant CAF evaluation",
+    icon: Mic,
+    token: "var(--primary)",
+  },
   {
     href: "/shadowing",
     title: "Shadowing",
@@ -33,7 +40,7 @@ export function QuickStartGrid() {
         Quick start
       </h2>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {QUICK_START_ITEMS.map((item) => {
           const Icon = item.icon;
           return (

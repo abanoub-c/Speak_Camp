@@ -26,3 +26,9 @@ All notable changes are recorded here by the agent (one line per completed roadm
 - feat(today): implement deterministic daily quote rotation (`quotes.ts`) and active-camp task generator (`tasks.ts`) with unit tests
 - feat(today): build `StreakCard` (5/12 hero with total practice days inside) and `QuoteCard` (7/12 with refresh & Read it aloud modal)
 - feat(today): build `CurrentCampCard` (with `ProgressRing` and empty state), `TodayTasksCard`, `QuickStartGrid`, `LevelProgressStrip`, and `/today` loading/error states (zero charts)
+- feat(db): add `0004_recording_evaluation.sql` migration for `practice_sessions`, `recordings`, `metric_results`, RLS policies, covering FK indexes, and private `recordings` storage bucket
+- feat(audio): implement 20 ms RMS Web Audio VAD (`lib/audio/vad.ts`), IndexedDB offline upload queue (`lib/audio/idb-queue.ts`), Zustand `recorder-store`, and token-styled `<Recorder>` component (+ unit tests)
+- feat(metrics): implement all core and extended CAF formulas in `src/lib/metrics/*` (`wpm`, `pauses`, `mlr`, `fillers`, `grammar`, `structure`, `lexical`, `alignment`, and aggregator) with unit tests
+- feat(ai): build multi-LLM evaluation layer (`src/lib/ai/*`) supporting Google Gemini and Groq (Whisper + Llama 70B) with manual switching and automatic quota/429 failover (+ schema & quota tests)
+- feat(evaluation): add `POST /api/recordings/upload`, staged `POST`/`GET /api/analyze/[recordingId]` pipeline, and server actions/queries with 1-hour signed audio URLs
+- feat(sessions): build `<AudioPlayer>`, `<TranscriptView>` (fillers, pauses, grammar popovers, pronunciation, repairs), `<ComfortPicker>`, `/sessions/[sessionId]` results page, `/practice/free-talk` 1-minute studio, and live QuoteCard Read-Aloud recording

@@ -151,6 +151,144 @@ export type Database = {
         };
         Relationships: [];
       };
+      metric_results: {
+        Row: {
+          camp_id: string | null;
+          created_at: string;
+          exercise_type: string;
+          id: string;
+          local_date: string;
+          metric_key: string;
+          recording_id: string | null;
+          session_id: string;
+          user_id: string;
+          value: number;
+        };
+        Insert: {
+          camp_id?: string | null;
+          created_at?: string;
+          exercise_type: string;
+          id?: string;
+          local_date: string;
+          metric_key: string;
+          recording_id?: string | null;
+          session_id: string;
+          user_id: string;
+          value: number;
+        };
+        Update: {
+          camp_id?: string | null;
+          created_at?: string;
+          exercise_type?: string;
+          id?: string;
+          local_date?: string;
+          metric_key?: string;
+          recording_id?: string | null;
+          session_id?: string;
+          user_id?: string;
+          value: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "metric_results_camp_id_fkey";
+            columns: ["camp_id"];
+            isOneToOne: false;
+            referencedRelation: "camps";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "metric_results_recording_id_fkey";
+            columns: ["recording_id"];
+            isOneToOne: false;
+            referencedRelation: "recordings";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "metric_results_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "practice_sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      practice_sessions: {
+        Row: {
+          ai_clip_id: string | null;
+          camp_id: string | null;
+          category_id: string | null;
+          comfort_score: number | null;
+          created_at: string;
+          difficulty: number | null;
+          duration_seconds: number;
+          ended_at: string | null;
+          exercise_type: string;
+          id: string;
+          local_date: string;
+          notes: string;
+          pattern: number[] | null;
+          points_awarded: number;
+          started_at: string;
+          status: string;
+          topic: string;
+          updated_at: string;
+          user_id: string;
+          video_id: string | null;
+        };
+        Insert: {
+          ai_clip_id?: string | null;
+          camp_id?: string | null;
+          category_id?: string | null;
+          comfort_score?: number | null;
+          created_at?: string;
+          difficulty?: number | null;
+          duration_seconds?: number;
+          ended_at?: string | null;
+          exercise_type: string;
+          id?: string;
+          local_date: string;
+          notes?: string;
+          pattern?: number[] | null;
+          points_awarded?: number;
+          started_at?: string;
+          status?: string;
+          topic?: string;
+          updated_at?: string;
+          user_id: string;
+          video_id?: string | null;
+        };
+        Update: {
+          ai_clip_id?: string | null;
+          camp_id?: string | null;
+          category_id?: string | null;
+          comfort_score?: number | null;
+          created_at?: string;
+          difficulty?: number | null;
+          duration_seconds?: number;
+          ended_at?: string | null;
+          exercise_type?: string;
+          id?: string;
+          local_date?: string;
+          notes?: string;
+          pattern?: number[] | null;
+          points_awarded?: number;
+          started_at?: string;
+          status?: string;
+          topic?: string;
+          updated_at?: string;
+          user_id?: string;
+          video_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "practice_sessions_camp_id_fkey";
+            columns: ["camp_id"];
+            isOneToOne: false;
+            referencedRelation: "camps";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       profiles: {
         Row: {
           avatar_url: string | null;
@@ -225,6 +363,71 @@ export type Database = {
           text?: string;
         };
         Relationships: [];
+      };
+      recordings: {
+        Row: {
+          analysis: Json | null;
+          audio_path: string;
+          created_at: string;
+          duration_seconds: number;
+          error_message: string | null;
+          id: string;
+          mime_type: string;
+          pauses: Json;
+          round_index: number;
+          session_id: string;
+          status: string;
+          target_seconds: number | null;
+          transcript: string | null;
+          updated_at: string;
+          user_id: string;
+          words: Json | null;
+        };
+        Insert: {
+          analysis?: Json | null;
+          audio_path: string;
+          created_at?: string;
+          duration_seconds?: number;
+          error_message?: string | null;
+          id?: string;
+          mime_type: string;
+          pauses?: Json;
+          round_index?: number;
+          session_id: string;
+          status?: string;
+          target_seconds?: number | null;
+          transcript?: string | null;
+          updated_at?: string;
+          user_id: string;
+          words?: Json | null;
+        };
+        Update: {
+          analysis?: Json | null;
+          audio_path?: string;
+          created_at?: string;
+          duration_seconds?: number;
+          error_message?: string | null;
+          id?: string;
+          mime_type?: string;
+          pauses?: Json;
+          round_index?: number;
+          session_id?: string;
+          status?: string;
+          target_seconds?: number | null;
+          transcript?: string | null;
+          updated_at?: string;
+          user_id?: string;
+          words?: Json | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "recordings_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "practice_sessions";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       user_stats: {
         Row: {

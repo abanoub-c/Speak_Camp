@@ -43,16 +43,16 @@
 - **Demo:** Today shows streak hero, quote, camp ring, today's tasks.
 
 ## Phase 4 — Recording & Evaluation core
-- [ ] `Recorder` component + `recorder-store` (MediaRecorder, webm/mp4 fallback, waveform, level meter)
-- [ ] `lib/audio/vad.ts` pause detection (+ tests with synthetic signals)
-- [ ] `lib/audio/idb-queue.ts` offline-safe upload queue
-- [ ] Migration: practice_sessions, recordings, metric_results; private `recordings` bucket + policies
-- [ ] `/api/recordings/upload`
-- [ ] `lib/ai/models.ts`, `gemini.ts`, STT provider (Gemini verbatim), analysis prompt + JSON schema + Zod
-- [ ] `lib/metrics/*` all core + extended formulas from `04_METRICS.md` (+ unit tests for each)
-- [ ] `/api/analyze/[recordingId]` pipeline with staged status
-- [ ] `TranscriptView` with highlight layers + legend
-- [ ] Session results page `/sessions/[id]` + `ComfortPicker`
+- [x] `Recorder` component + `recorder-store` (MediaRecorder, webm/mp4 fallback, waveform, level meter)
+- [x] `lib/audio/vad.ts` pause detection (+ tests with synthetic signals)
+- [x] `lib/audio/idb-queue.ts` offline-safe upload queue
+- [x] Migration: practice_sessions, recordings, metric_results; private `recordings` bucket + policies
+- [x] `/api/recordings/upload`
+- [x] `lib/ai/models.ts`, `gemini.ts`, STT provider (Gemini verbatim), analysis prompt + JSON schema + Zod
+- [x] `lib/metrics/*` all core + extended formulas from `04_METRICS.md` (+ unit tests for each)
+- [x] `/api/analyze/[recordingId]` pipeline with staged status
+- [x] `TranscriptView` with highlight layers + legend
+- [x] Session results page `/sessions/[id]` + `ComfortPicker`
 - **Demo:** record 1 minute of free talk → see transcript with fillers/pauses/grammar highlights and all metrics.
 
 ## Phase 5 — Repeat Talk

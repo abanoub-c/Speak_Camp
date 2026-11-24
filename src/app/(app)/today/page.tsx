@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getUserCamps } from "@/features/camps/queries";
+import { getTodayPracticeSummaries } from "@/features/evaluation/queries";
 import { getCurrentUserData } from "@/features/profile/queries";
 import { CurrentCampCard } from "@/features/today/components/CurrentCampCard";
 import { LevelProgressStrip } from "@/features/today/components/LevelProgressStrip";
@@ -30,14 +31,20 @@ export default async function TodayPage() {
   const { profile, stats } = userData;
   const localToday = getLocalToday(profile.timezone);
 
-  const [camps, dbQuotes] = await Promise.all([
+  const [camps, dbQuotes, todaySessionsRaw] = await Promise.all([
     getUserCamps(profile.timezone),
     getQuotes(),
+    getTodayPracticeSummaries(localToday),
   ]);
+
+  const campExerciseSessions = todaySessionsRaw.filter(
+    (s): s is { campId: string | null; exerciseType: "shadowing" | "repeat_talk"; durationSeconds: number } =>
+      s.exerciseType === "shadowing" || s.exerciseType === "repeat_talk",
+  );
 
   const { quotes, initialIndex } = resolveDailyQuotes(dbQuotes, localToday);
   const campSelection = selectCurrentCamp(camps);
-  const todayTasks = generateTodayTasks(camps, localToday);
+  const todayTasks = generateTodayTasks(camps, localToday, campExerciseSessions);
   const weekDays = getWeekPracticeStrip(
     localToday,
     stats.current_streak,
