@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   CloudUpload,
   Mic,
@@ -22,13 +23,17 @@ import {
 } from "@/lib/audio/idb-queue";
 import {
   createLiveAudioCapture,
+  listAudioInputDevices,
   normalizeAudioMimeType,
+  type AudioInputDevice,
   type LiveAudioCapture,
 } from "@/lib/audio/recorder";
 import { analyzeAudioBlobWithVad } from "@/lib/audio/vad";
 import { cn } from "@/lib/utils";
 import { useRecorderStore, type CapturedRecording } from "@/stores/recorder-store";
 import type { SessionExerciseType } from "@/types/domain";
+
+const MIC_STORAGE_KEY = "speakcamp_mic_device_id";
 
 export interface RecorderProps {
   /** Target recording duration in seconds (optional; e.g. 60 for 1-minute free talk). */
@@ -90,9 +95,17 @@ export function Recorder({
   const setError = useRecorderStore((s) => s.setError);
   const reset = useRecorderStore((s) => s.reset);
 
+  const [devices, setDevices] = React.useState<AudioInputDevice[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = React.useState<string>("");
+  const [activeMicLabel, setActiveMicLabel] = React.useState<string>("");
+  const [rawMode, setRawMode] = React.useState<boolean>(false);
+  const [noSoundWarning, setNoSoundWarning] = React.useState<boolean>(false);
+
   const captureRef = React.useRef<LiveAudioCapture | null>(null);
   const chunksRef = React.useRef<Blob[]>([]);
   const rmsHistoryRef = React.useRef<number[]>([]);
+  const peakRmsRef = React.useRef<number>(0);
+  const framePeakRef = React.useRef<number>(0);
   const rafRef = React.useRef<number | null>(null);
   const rmsIntervalRef = React.useRef<number | null>(null);
   const timerIntervalRef = React.useRef<number | null>(null);
@@ -105,6 +118,11 @@ export function Recorder({
   );
   const barHistoryRef = React.useRef<number[]>([]);
 
+  const refreshDevices = React.useCallback(async () => {
+    const list = await listAudioInputDevices();
+    setDevices(list);
+  }, []);
+
   const refreshPendingCount = React.useCallback(async () => {
     const items = await listPendingRecordings();
     setPendingCount(items.length);
@@ -112,7 +130,36 @@ export function Recorder({
 
   React.useEffect(() => {
     void refreshPendingCount();
-  }, [refreshPendingCount]);
+    void refreshDevices();
+    try {
+      const saved = window.localStorage.getItem(MIC_STORAGE_KEY);
+      if (saved) setSelectedDeviceId(saved);
+    } catch {
+      // ignore storage errors
+    }
+
+    if (typeof navigator !== "undefined" && navigator.mediaDevices?.addEventListener) {
+      const handleDeviceChange = () => void refreshDevices();
+      navigator.mediaDevices.addEventListener("devicechange", handleDeviceChange);
+      return () => {
+        navigator.mediaDevices.removeEventListener("devicechange", handleDeviceChange);
+      };
+    }
+  }, [refreshDevices, refreshPendingCount]);
+
+  function handleSelectDevice(nextId: string) {
+    setSelectedDeviceId(nextId);
+    setNoSoundWarning(false);
+    try {
+      if (nextId) {
+        window.localStorage.setItem(MIC_STORAGE_KEY, nextId);
+      } else {
+        window.localStorage.removeItem(MIC_STORAGE_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }
 
   const stopLoops = React.useCallback(() => {
     if (rafRef.current !== null) {
@@ -129,7 +176,6 @@ export function Recorder({
     }
   }, []);
 
-  // Clean up mic stream and animation loops on unmount.
   React.useEffect(() => {
     return () => {
       stopLoops();
@@ -149,7 +195,7 @@ export function Recorder({
   }, [stopLoops]);
 
   const drawWaveform = React.useCallback(
-    (level: number, active: boolean) => {
+    (rmsLevel: number, active: boolean) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext("2d");
@@ -158,7 +204,10 @@ export function Recorder({
       const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
       const cssWidth = canvas.clientWidth || 320;
       const cssHeight = canvas.clientHeight || (compact ? 64 : 96);
-      if (canvas.width !== Math.round(cssWidth * dpr) || canvas.height !== Math.round(cssHeight * dpr)) {
+      if (
+        canvas.width !== Math.round(cssWidth * dpr) ||
+        canvas.height !== Math.round(cssHeight * dpr)
+      ) {
         canvas.width = Math.round(cssWidth * dpr);
         canvas.height = Math.round(cssHeight * dpr);
       }
@@ -185,7 +234,8 @@ export function Recorder({
       const maxBars = Math.max(12, Math.floor(cssWidth / (barWidth + barGap)));
 
       if (active) {
-        const normalized = Math.min(1, Math.pow(Math.min(1, level * 4.5), 0.72));
+        // Responsive speech scaling so typical voice RMS (0.015–0.15) draws clear lively bars
+        const normalized = rmsLevel > 0.0005 ? Math.min(1, Math.pow(Math.min(1, rmsLevel * 10), 0.62)) : 0;
         barHistoryRef.current.push(normalized);
         if (barHistoryRef.current.length > maxBars) {
           barHistoryRef.current.shift();
@@ -211,7 +261,6 @@ export function Recorder({
     [compact],
   );
 
-  // Draw idle baseline once mounted.
   React.useEffect(() => {
     if (status === "idle") {
       barHistoryRef.current = [];
@@ -230,6 +279,11 @@ export function Recorder({
     }
     setStatus("finalizing");
     setInputLevel(0);
+    try {
+      capture.mediaRecorder.requestData();
+    } catch {
+      // ignore if unsupported in current state
+    }
     capture.mediaRecorder.stop();
   }, [setElapsedMs, setInputLevel, setStatus, stopLoops]);
 
@@ -242,12 +296,20 @@ export function Recorder({
       rmsIntervalRef.current = window.setInterval(() => {
         const rms = capture.getWaveformSamples(waveformBufferRef.current);
         rmsHistoryRef.current.push(rms);
+        if (rms > peakRmsRef.current) peakRmsRef.current = rms;
+        if (rms > framePeakRef.current) framePeakRef.current = rms;
       }, 20);
 
-      // Elapsed clock update
+      // Elapsed clock + dead-mic detector
       timerIntervalRef.current = window.setInterval(() => {
         const nowElapsed = accumulatedMsRef.current + (performance.now() - segmentStartRef.current);
         setElapsedMs(nowElapsed);
+
+        if (nowElapsed >= 2500 && (peakRmsRef.current < 0.0005 || capture.isTrackMuted())) {
+          setNoSoundWarning(true);
+        } else if (peakRmsRef.current >= 0.001) {
+          setNoSoundWarning(false);
+        }
 
         if (
           autoStopAtTarget &&
@@ -265,11 +327,15 @@ export function Recorder({
       let frameSkip = 0;
       const renderFrame = () => {
         const rms = capture.getWaveformSamples(waveformBufferRef.current);
-        const scaledLevel = Math.min(1, rms * 4.2);
+        if (rms > peakRmsRef.current) peakRmsRef.current = rms;
+        if (rms > framePeakRef.current) framePeakRef.current = rms;
+
+        const scaledLevel = Math.min(1, Math.pow(Math.min(1, rms * 10), 0.65));
         setInputLevel(scaledLevel);
         frameSkip = (frameSkip + 1) % 3;
         if (frameSkip === 0) {
-          drawWaveform(rms, true);
+          drawWaveform(framePeakRef.current, true);
+          framePeakRef.current = 0;
         }
         rafRef.current = requestAnimationFrame(renderFrame);
       };
@@ -289,9 +355,12 @@ export function Recorder({
   const startRecording = React.useCallback(async () => {
     if (disabled) return;
     setError(null);
+    setNoSoundWarning(false);
     setCaptured(null);
     setElapsedMs(0);
     accumulatedMsRef.current = 0;
+    peakRmsRef.current = 0;
+    framePeakRef.current = 0;
     autoStoppedRef.current = false;
     chunksRef.current = [];
     rmsHistoryRef.current = [];
@@ -299,10 +368,16 @@ export function Recorder({
     setStatus("requesting_mic");
 
     try {
-      const capture = await createLiveAudioCapture();
+      const capture = await createLiveAudioCapture({
+        deviceId: selectedDeviceId || undefined,
+        rawMode,
+      });
       captureRef.current = capture;
       setPermission("granted");
       setMimeType(capture.mimeType);
+      setActiveMicLabel(capture.deviceLabel);
+      // Now that permission is granted, refresh device list to reveal real device labels.
+      void refreshDevices();
 
       capture.mediaRecorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
@@ -312,8 +387,9 @@ export function Recorder({
 
       capture.mediaRecorder.onstop = async () => {
         const durationSeconds = Math.max(0.1, Math.round(accumulatedMsRef.current) / 1000);
-        const normalizedMime = normalizeAudioMimeType(capture.mimeType);
-        const blob = new Blob(chunksRef.current, { type: normalizedMime });
+        const playbackMime = capture.mimeType || "audio/webm";
+        const uploadMime = normalizeAudioMimeType(playbackMime);
+        const blob = new Blob(chunksRef.current, { type: playbackMime });
         capture.cleanup();
         captureRef.current = null;
 
@@ -336,7 +412,7 @@ export function Recorder({
             roundIndex,
             targetSeconds,
             blob,
-            mimeType: normalizedMime,
+            mimeType: uploadMime,
             durationSeconds,
             trimmedDurationSeconds,
             pauses: vad.pauses,
@@ -347,7 +423,7 @@ export function Recorder({
           const result: CapturedRecording = {
             blob,
             audioUrl,
-            mimeType: normalizedMime,
+            mimeType: uploadMime,
             durationSeconds,
             trimmedDurationSeconds,
             speakingTimeSeconds,
@@ -397,8 +473,11 @@ export function Recorder({
     disabled,
     exerciseType,
     onRecordingComplete,
+    rawMode,
+    refreshDevices,
     refreshPendingCount,
     roundIndex,
+    selectedDeviceId,
     sessionId,
     setCaptured,
     setElapsedMs,
@@ -432,6 +511,7 @@ export function Recorder({
   }, [setStatus, startLiveLoops]);
 
   const handleRetake = React.useCallback(() => {
+    setNoSoundWarning(false);
     reset();
   }, [reset]);
 
@@ -460,7 +540,7 @@ export function Recorder({
     >
       {/* Top status & mono clock */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <span
             className={cn(
               "inline-flex h-2.5 w-2.5 rounded-full",
@@ -484,8 +564,8 @@ export function Recorder({
             {status === "error" && "Microphone issue"}
           </span>
           {permission === "granted" && status !== "error" && (
-            <Badge variant="default" className="hidden sm:inline-flex">
-              Mic ready
+            <Badge variant="default" className="max-w-[220px] truncate">
+              {activeMicLabel || "Mic ready"}
             </Badge>
           )}
         </div>
@@ -507,6 +587,42 @@ export function Recorder({
           )}
         </div>
       </div>
+
+      {/* Microphone selector & raw mode toggle (when idle/stopped/error) */}
+      {!isActive && status !== "requesting_mic" && status !== "finalizing" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-border bg-bg-subtle/60 px-3 py-2 text-[12px]">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Mic className="h-3.5 w-3.5 shrink-0 text-text-faint" aria-hidden="true" />
+            <label htmlFor="recorder-mic-select" className="shrink-0 font-semibold text-text-muted">
+              Microphone:
+            </label>
+            <select
+              id="recorder-mic-select"
+              value={selectedDeviceId}
+              onChange={(e) => handleSelectDevice(e.target.value)}
+              disabled={disabled}
+              className="h-7 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-border bg-surface px-2 text-[12px] text-text focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              <option value="">System default microphone</option>
+              {devices.map((d) => (
+                <option key={d.deviceId} value={d.deviceId}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-text-muted">
+            <input
+              type="checkbox"
+              checked={rawMode}
+              onChange={(e) => setRawMode(e.target.checked)}
+              className="accent-primary"
+            />
+            <span>Raw mic (off noise filter)</span>
+          </label>
+        </div>
+      )}
 
       {/* Optional target duration bar */}
       {progressPct !== null && (
@@ -548,7 +664,7 @@ export function Recorder({
                 "h-full rounded-full transition-[width] duration-75",
                 levelPercent > 82 ? "bg-warning" : "bg-accent",
               )}
-              style={{ width: `${isRecording ? Math.max(4, levelPercent) : 0}%` }}
+              style={{ width: `${isRecording && levelPercent > 0 ? Math.max(4, levelPercent) : 0}%` }}
             />
           </div>
           <span className="w-10 text-right font-mono text-[11px] text-text-faint tabular-nums">
@@ -556,6 +672,21 @@ export function Recorder({
           </span>
         </div>
       </div>
+
+      {/* Live no-sound warning (helps immediately diagnose wrong Windows input / muted mic) */}
+      {noSoundWarning && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-warning/40 bg-warning-soft px-3.5 py-2.5 text-[13px] text-warning"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            No sound detected from <strong>{activeMicLabel || "this microphone"}</strong>. Stop,
+            pick a different microphone above (or enable &ldquo;Raw mic&rdquo;), and check that your
+            mic isn&apos;t muted in Windows Sound settings.
+          </span>
+        </div>
+      )}
 
       {/* Error banner */}
       {error && (
