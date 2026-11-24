@@ -1,0 +1,13 @@
+/docs/
+/tests/
+/test-results/
+/playwright-report/
+/supabase/
+/.next/
+/node_modules/
+.env
+.env.local
+.env.*.local
+/Dockerfile
+/.dockerignore
+*.log

@@ -21,3 +21,6 @@ test-results/
 Thumbs.db
 *.tsbuildinfo
 next-env.d.ts
+
+.vercel
+.env*
