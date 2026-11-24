@@ -10,24 +10,30 @@ import {
   Play,
   Repeat,
   Target,
-  TrendingUp,
 } from "lucide-react";
 import { DayGrid } from "@/components/charts/DayGrid";
+import { GoalRow } from "@/components/charts/GoalRow";
 import { ProgressRing } from "@/components/charts/ProgressRing";
 import { Badge, LevelBadge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getCurrentUserData } from "@/features/profile/queries";
 import { formatTimeForInput } from "@/features/profile/schemas";
+import { CampChartsSection } from "@/features/camps/components/CampChartsSection";
 import { CampDetailActions } from "@/features/camps/components/CampDetailActions";
 import {
   CAMP_COLOR_MAP,
-  formatGoalTarget,
   getMetricDefinition,
   REPEAT_TALK_TOPIC_MODE_OPTIONS,
   SHADOWING_SOURCE_OPTIONS,
 } from "@/features/camps/constants";
 import { getCampById, getCampCompletionSummary } from "@/features/camps/queries";
+import {
+  buildMetricChartSeries,
+  computePeriodDelta,
+  getMetricChartConfig,
+} from "@/features/progress/lib/series";
+import { getCampProgressAnalytics } from "@/features/progress/queries";
 import {
   buildCampDayGrid,
   formatDateRangeLabel,
@@ -66,7 +72,10 @@ export default async function CampDetailPage({
   }
 
   const localToday = getLocalToday(timezone);
-  const completion = await getCampCompletionSummary(camp, localToday);
+  const [completion, analytics] = await Promise.all([
+    getCampCompletionSummary(camp, localToday),
+    getCampProgressAnalytics(camp.id, userData.profile.id, localToday),
+  ]);
   const progress = getCampDayProgress(camp, localToday, completion.completedDateKeys);
   const dayCells = buildCampDayGrid(camp, localToday, completion.completionMap);
   const colorMeta = CAMP_COLOR_MAP[camp.color];
@@ -416,47 +425,44 @@ export default async function CampDetailPage({
               <div className="divide-y divide-border">
                 {camp.goals.map((goal) => {
                   const def = getMetricDefinition(goal.metric_key);
-                  const label = def?.label ?? goal.metric_key;
-                  const unit = def?.unit ?? "";
-                  const color = def?.cssVar ?? "var(--accent)";
+                  const cfg = getMetricChartConfig(goal.metric_key);
+                  const obs = analytics.observationsByMetric[goal.metric_key] ?? [];
+                  const series = buildMetricChartSeries(obs, cfg.aggregation, "all");
+                  const latestPoint = series[series.length - 1] ?? null;
+                  const deltaPct = computePeriodDelta(series);
 
                   return (
-                    <div
+                    <GoalRow
                       key={goal.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: color }}
-                          aria-hidden="true"
-                        />
-                        <div className="min-w-0">
-                          <p className="truncate text-[14px] font-semibold text-text">{label}</p>
-                          <p className="font-num text-[12px] text-text-muted">
-                            {formatGoalTarget(goal.direction, goal.target, unit)}
-                          </p>
-                        </div>
-                      </div>
-                      <Badge variant={goal.achieved_at ? "green" : "default"}>
-                        {goal.achieved_at ? "Achieved" : "Waiting for sessions"}
-                      </Badge>
-                    </div>
+                      label={def?.label ?? cfg.title}
+                      unit={def?.unit ?? cfg.unit}
+                      color={def?.cssVar ?? `var(${cfg.colorVar})`}
+                      direction={goal.direction}
+                      target={goal.target}
+                      currentValue={latestPoint ? latestPoint.value : null}
+                      achievedAt={goal.achieved_at}
+                      deltaPct={deltaPct}
+                    />
                   );
                 })}
               </div>
             )}
-
-            <div className="mt-4 flex items-center gap-2 rounded-[var(--radius-sm)] border border-dashed border-border bg-bg-subtle/60 px-3.5 py-2.5 text-[12px] text-text-muted">
-              <TrendingUp className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <span>
-                Per-camp interactive metric charts appear here automatically once recording and
-                evaluation land in Phases 4–7.
-              </span>
-            </div>
           </CardContent>
         </Card>
       </div>
+
+      {/* Per-camp interactive MetricChart grid (strict max 3 per row) */}
+      <CampChartsSection
+        campId={camp.id}
+        campName={camp.name}
+        startDate={camp.start_date}
+        endDate={camp.end_date}
+        localToday={localToday}
+        goals={camp.goals}
+        exerciseTypes={camp.exercises.map((e) => e.exercise_type)}
+        observationsByMetric={analytics.observationsByMetric}
+        sessionCount={analytics.sessionCount}
+      />
     </div>
   );
 }

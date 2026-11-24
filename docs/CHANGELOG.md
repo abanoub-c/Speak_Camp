@@ -46,3 +46,7 @@ All notable changes are recorded here by the agent (one line per completed roadm
 - feat(shadowing): build official IFrame API `<YouTubePlayer>` (speed `0.5×–1.25×`, A–B loop, line repeat) and `/shadowing/video/[videoId]` synced transcript player page
 - feat(shadowing): wire optional mic recording (`<ShadowingRecorderPanel>`) into `/api/recordings/upload`, server alignment evaluation (`shadow_accuracy`, `shadow_completeness`, `shadow_pace_match`), and `/sessions/[sessionId]` Shadowing Summary
 - feat(shadowing): build AI 1-minute voice studio (`/shadowing/ai`), `/api/ai/script`, `/api/ai/tts` (Gemini TTS + WAV + private `ai-audio` + 3/day quota), and word-highlighted `<AiClipPlayer>`
+- feat(progress): add pure progress analytics helpers (`series.ts`, `goals.ts`, `heatmap.ts`) with unit tests for daily avg/sum aggregation, timezone-anchored range/camp filtering, half-period deltas, personal bests, goal evaluation, and 52-week heatmap generation
+- feat(charts): upgrade `<MetricChart>` (PB star markers, goal-aware Y-axis domain, clickable session tooltips, `7D/30D/Camp/All` filtering) and add `<StatNumber>`, `<CampProgressLine>`, `<GoalRow>`, and `<Heatmap>`
+- feat(progress): build `/progress` page with single-number KPI row, Current camp `<ProgressRing>` + `<CampProgressLine>` + camp switcher (no chapters), 3-per-row 9-chart grid (+ extended CAF drawer), live Goals panel, yearly Heatmap, and loading/error states
+- feat(camps): wire live `<GoalRow>` progress and camp-scoped `<MetricChart>` trends (`<CampChartsSection>`) into `/camps/[campId]`

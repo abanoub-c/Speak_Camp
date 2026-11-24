@@ -76,12 +76,12 @@
 - **Demo:** shadow a video for 10 minutes with the timer; generate an AI B1 clip about "Job interviews" and shadow it.
 
 ## Phase 7 — Progress page
-- [ ] `MetricChart` (area/bar/scale variants, range toggle, goal line, PB star, delta, tooltip, empty state)
-- [ ] KPI row: Camps completed (**single number**), practice minutes, sessions, level
-- [ ] Current camp section: `ProgressRing` + `CampProgressLine` + camp switcher (**no chapters**)
-- [ ] Charts grid **max 3 per row**: WPM, long pauses/min, fillers/min, comfort, grammar, pronunciation, structure, shadowing min/day, RT fluency gain
-- [ ] Goals panel; Heatmap
-- [ ] Camp detail reuses `MetricChart` scoped to camp
+- [x] `MetricChart` (area/bar/scale variants, range toggle, goal line, PB star, delta, tooltip, empty state)
+- [x] KPI row: Camps completed (**single number**), practice minutes, sessions, level
+- [x] Current camp section: `ProgressRing` + `CampProgressLine` + camp switcher (**no chapters**)
+- [x] Charts grid **max 3 per row**: WPM, long pauses/min, fillers/min, comfort, grammar, pronunciation, structure, shadowing min/day, RT fluency gain
+- [x] Goals panel; Heatmap
+- [x] Camp detail reuses `MetricChart` scoped to camp
 - **Demo:** after several sessions, Progress shows interactive charts with goals.
 
 ## Phase 8 — Streak, Points, Levels, Shop
