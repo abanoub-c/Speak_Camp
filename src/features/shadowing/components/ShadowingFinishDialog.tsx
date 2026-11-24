@@ -94,6 +94,7 @@ export function ShadowingFinishDialog({
     onOpenChange(false);
 
     if (navigateToResults) {
+      router.refresh();
       router.push(`/sessions/${res.data.sessionId}`);
     } else {
       router.refresh();

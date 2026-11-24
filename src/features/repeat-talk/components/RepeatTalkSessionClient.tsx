@@ -771,6 +771,7 @@ export function RepeatTalkSessionClient({
     } else {
       toast.success("Repeat Talk session complete!");
     }
+    router.refresh();
     router.push(`/sessions/${session.id}`);
   }, [providerMode, router, session.id]);
 

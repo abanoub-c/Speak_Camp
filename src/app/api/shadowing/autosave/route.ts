@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { persistShadowingProgress } from "@/features/shadowing/actions";
 import { autosaveShadowingSchema } from "@/features/shadowing/schemas";
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
   const res = await persistShadowingProgress({
     ...parsed.data,
     markDone: parsed.data.durationSeconds >= 10,
+    isAutosaveTick: true,
   });
 
   if (!res.success || !res.data) {
@@ -39,8 +41,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: res.error ?? "Autosave failed." }, { status });
   }
 
+  revalidatePath("/", "layout");
+
   return NextResponse.json({
     sessionId: res.data.sessionId,
     durationSeconds: res.data.durationSeconds,
+    gamification: res.data.gamification ?? null,
   });
 }

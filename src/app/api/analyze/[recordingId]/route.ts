@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { runEvaluationPipeline } from "@/features/evaluation/pipeline";
 import { analyzeRequestSchema, recordingIdSchema } from "@/features/evaluation/schemas";
@@ -124,6 +125,11 @@ export async function POST(request: Request, context: RouteContext) {
       user.id,
       parsedBody.data.provider,
     );
+
+    revalidatePath("/", "layout");
+    revalidatePath("/today");
+    revalidatePath("/progress");
+    revalidatePath("/shop");
 
     return NextResponse.json({
       recordingId: result.recordingId,

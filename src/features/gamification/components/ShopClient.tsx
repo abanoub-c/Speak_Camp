@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { useCelebrationStore } from "@/stores/celebration-store";
 import type { ShopItemWithOwnership, ThemeKey } from "@/types/domain";
 import {
   equipCosmeticAction,
@@ -88,7 +89,17 @@ export function ShopClient({ initialData, initialTab }: ShopClientProps) {
   React.useEffect(() => {
     setBalance(initialData.pointsBalance);
     setActiveTheme(initialData.activeTheme);
-  }, [initialData.pointsBalance, initialData.activeTheme]);
+    useCelebrationStore.getState().syncLiveStats({
+      pointsBalance: initialData.pointsBalance,
+      lifetimePoints: initialData.lifetimePoints,
+      level: initialData.levelSummary.level,
+    });
+  }, [
+    initialData.pointsBalance,
+    initialData.lifetimePoints,
+    initialData.levelSummary.level,
+    initialData.activeTheme,
+  ]);
 
   // Restore equipped theme if user navigates away while live-previewing a locked skin
   const activeThemeRef = React.useRef(activeTheme);
@@ -155,6 +166,11 @@ export function ShopClient({ initialData, initialTab }: ShopClientProps) {
     }
 
     setBalance(res.data.newBalance);
+    useCelebrationStore.getState().syncLiveStats({
+      pointsBalance: res.data.newBalance,
+      lifetimePoints: initialData.lifetimePoints,
+      level: initialData.levelSummary.level,
+    });
     setConfirmItem(null);
 
     // If user purchased a theme, offer instant equip (auto-equip if they were previewing it)

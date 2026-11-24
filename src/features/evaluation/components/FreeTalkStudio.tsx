@@ -200,6 +200,7 @@ export function FreeTalkStudio({
           toast.success("Evaluation ready!");
         }
         resetRecorder();
+        router.refresh();
         router.push(`/sessions/${sessionId}`);
       } finally {
         pollingActive = false;

@@ -8,6 +8,7 @@ import { toast } from "@/components/ui/sonner";
 import { autosaveShadowingProgressAction } from "@/features/shadowing/actions";
 import { formatClockTime } from "@/features/shadowing/lib/youtube";
 import { cn } from "@/lib/utils";
+import { useCelebrationStore } from "@/stores/celebration-store";
 import { useShadowTimerStore } from "@/stores/shadow-timer-store";
 
 const AUTOSAVE_INTERVAL_SECONDS = 15;
@@ -96,6 +97,18 @@ export function ShadowTimer({
         });
         if (res.success && res.data) {
           markSaved(res.data.sessionId, res.data.durationSeconds);
+          const g = res.data.gamification;
+          if (g) {
+            if (g.leveledUp) {
+              useCelebrationStore.getState().triggerReward(g);
+            } else {
+              useCelebrationStore.getState().syncLiveStats({
+                pointsBalance: g.newBalance,
+                lifetimePoints: g.newLifetimePoints,
+                level: g.newLevel,
+              });
+            }
+          }
         } else {
           setSaving(false);
         }

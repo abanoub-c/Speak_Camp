@@ -8,6 +8,7 @@ import { LevelChip } from "@/components/gamification/LevelChip";
 import { getAvatarFrameClass } from "@/features/gamification/shop";
 import { formatLocalFullDate, getLocalGreeting } from "@/lib/date/tz";
 import { cn } from "@/lib/utils";
+import { useCelebrationStore } from "@/stores/celebration-store";
 import { getInitials, type ShellUser } from "@/types/domain";
 
 export interface TopbarProps {
@@ -17,6 +18,36 @@ export interface TopbarProps {
 export function Topbar({ user }: TopbarProps) {
   const timezone = user?.timezone ?? "UTC";
   const displayName = user?.displayName ?? "Camper";
+  const liveStats = useCelebrationStore((s) => s.liveStats);
+  const syncLiveStats = useCelebrationStore((s) => s.syncLiveStats);
+
+  // Sync live stats only when the server layout delivers new primitive stat values
+  const serverBalance = user?.pointsBalance;
+  const serverLifetime = user?.lifetimePoints;
+  const serverLevel = user?.level;
+
+  React.useEffect(() => {
+    if (
+      serverBalance === undefined ||
+      serverLifetime === undefined ||
+      serverLevel === undefined
+    ) {
+      return;
+    }
+    const prev = useCelebrationStore.getState().liveStats;
+    if (!prev || serverLifetime >= prev.lifetimePoints) {
+      syncLiveStats({
+        pointsBalance: serverBalance,
+        lifetimePoints: serverLifetime,
+        level: serverLevel,
+      });
+    }
+  }, [serverBalance, serverLifetime, serverLevel, syncLiveStats]);
+
+  const displayedBalance = liveStats?.pointsBalance ?? user?.pointsBalance ?? 0;
+  const displayedLevel = liveStats?.level ?? user?.level ?? 1;
+  const displayedLevelProgress = liveStats?.levelProgress ?? user?.levelProgress ?? 0;
+  const displayedLevelTitle = liveStats?.levelTitle ?? user?.levelTitle ?? "Camper";
 
   const [timeText, setTimeText] = React.useState<{ greeting: string; date: string }>(() => {
     const now = new Date();
@@ -56,14 +87,14 @@ export function Topbar({ user }: TopbarProps) {
 
       <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
         <PointsChip
-          balance={user?.pointsBalance ?? 0}
+          balance={displayedBalance}
           doubleActive={Boolean(user?.doublePointsUntil)}
           className="hidden sm:inline-flex"
         />
         <LevelChip
-          level={user?.level ?? 1}
-          progress={user?.levelProgress ?? 0}
-          title={user?.levelTitle ?? "Camper"}
+          level={displayedLevel}
+          progress={displayedLevelProgress}
+          title={displayedLevelTitle}
         />
 
         <Link
