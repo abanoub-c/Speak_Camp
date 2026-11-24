@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { toast } from "@/components/ui/sonner";
 import { updateSessionComfortAction } from "@/features/evaluation/actions";
 import { cn } from "@/lib/utils";
+import { useCelebrationStore } from "@/stores/celebration-store";
 
 const COMFORT_OPTIONS = [
   { value: 1, emoji: "😣", label: "Very tense" },
@@ -47,6 +48,9 @@ export function ComfortPicker({
 
     onChange?.(score);
     toast.success(`Comfort score saved (${score} / 5).`);
+    if (result.gamification) {
+      useCelebrationStore.getState().triggerReward(result.gamification);
+    }
   }
 
   return (

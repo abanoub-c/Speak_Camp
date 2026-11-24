@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { completeCampAndAwardBonus } from "@/features/gamification/engine";
 import {
   calculateEndDateFromDays,
   countPracticeDays,
@@ -11,7 +12,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeTimeForDb } from "@/features/profile/schemas";
 import type { Json } from "@/types/database";
-import type { CampStatus } from "@/types/domain";
+import type { CampStatus, GamificationRewardSummary } from "@/types/domain";
 import {
   campIdSchema,
   createCampSchema,
@@ -349,6 +350,46 @@ export async function endCampEarly(
   revalidatePath(`/camps/${campId}`);
   revalidatePath("/today");
   return { ok: true, data: { status: "abandoned" } };
+}
+
+export async function completeCampAction(
+  campId: string,
+): Promise<CampActionResult<{ status: CampStatus; gamification: GamificationRewardSummary | null }>> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: "Supabase is not configured." };
+  }
+  if (!campIdSchema.safeParse(campId).success) {
+    return { ok: false, error: "Invalid camp ID." };
+  }
+
+  const { supabase, user } = await getAuthenticatedUserWithTz();
+  if (!user) {
+    return { ok: false, error: "You must be signed in." };
+  }
+
+  const { data: camp } = await supabase
+    .from("camps")
+    .select("id, name, status")
+    .eq("id", campId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!camp) {
+    return { ok: false, error: "Camp not found." };
+  }
+
+  if (camp.status === "completed") {
+    return { ok: true, data: { status: "completed", gamification: null } };
+  }
+
+  const gamification = await completeCampAndAwardBonus(user.id, camp.id, camp.name);
+
+  revalidatePath("/", "layout");
+  revalidatePath("/camps");
+  revalidatePath(`/camps/${campId}`);
+  revalidatePath("/today");
+  revalidatePath("/progress");
+  return { ok: true, data: { status: "completed", gamification } };
 }
 
 export async function duplicateCamp(

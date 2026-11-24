@@ -61,8 +61,10 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
   });
 
   const [quotaUsed, setQuotaUsed] = React.useState(initialData.dailyQuotaUsed);
+  const [shopCredits, setShopCredits] = React.useState(initialData.shopAiCredits);
   const quotaLimit = initialData.dailyQuotaLimit;
   const quotaRemaining = Math.max(0, quotaLimit - quotaUsed);
+  const totalAvailableGenerations = quotaRemaining + shopCredits;
 
   const [campId, setCampId] = React.useState<string>(initialData.linkedCamp?.id ?? "");
 
@@ -158,8 +160,10 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
   }
 
   async function synthesizeVoice(scriptText: string, clipTopic: string) {
-    if (quotaRemaining <= 0) {
-      toast.error(`Daily free quota (${quotaLimit}/day) reached. Try again tomorrow!`);
+    if (totalAvailableGenerations <= 0) {
+      toast.error(
+        `Daily free quota (${quotaLimit}/day) reached. Grab extra AI Voice Credits in the Shop!`,
+      );
       return;
     }
 
@@ -179,7 +183,12 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
       });
       const json = (await res.json()) as {
         clip?: AiClipRecord;
-        quota?: { used: number; limit: number };
+        quota?: {
+          used: number;
+          limit: number;
+          usedShopCredit?: boolean;
+          shopCreditsRemaining?: number | null;
+        };
         error?: string;
       };
 
@@ -193,11 +202,18 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
       setHasEvaluatedRecording(false);
       if (json.quota) {
         setQuotaUsed(json.quota.used);
+        if (typeof json.quota.shopCreditsRemaining === "number") {
+          setShopCredits(json.quota.shopCreditsRemaining);
+        }
       } else {
         setQuotaUsed((u) => u + 1);
       }
       setShowScriptEditor(false);
-      toast.success("Your 1-minute AI shadowing clip is ready!");
+      toast.success(
+        json.quota?.usedShopCredit
+          ? "1-minute AI clip ready! (Used 1 Shop AI credit)"
+          : "Your 1-minute AI shadowing clip is ready!",
+      );
     } catch {
       toast.error("Network error while generating AI voice.");
     } finally {
@@ -207,8 +223,8 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
 
   async function handleOneClickGenerate(event: React.FormEvent) {
     event.preventDefault();
-    if (quotaRemaining <= 0) {
-      toast.error(`You've used all ${quotaLimit} free generations today.`);
+    if (totalAvailableGenerations <= 0) {
+      toast.error(`You've used all ${quotaLimit} free generations today. Visit the Shop for +5 AI credits!`);
       return;
     }
     const drafted = await requestScript();
@@ -270,6 +286,19 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             {quotaRemaining} / {quotaLimit} free clips left today
           </Badge>
+
+          {shopCredits > 0 ? (
+            <Badge variant="green" className="gap-1.5 px-3 py-1.5 font-num">
+              +{shopCredits} Shop credit{shopCredits === 1 ? "" : "s"}
+            </Badge>
+          ) : quotaRemaining === 0 ? (
+            <Link
+              href="/shop?tab=ai_credit"
+              className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary-soft px-3 py-1.5 text-[12px] font-semibold text-primary hover:opacity-90"
+            >
+              Get +5 AI credits in Shop
+            </Link>
+          ) : null}
 
           {initialData.activeCamps.length > 0 && (
             <div className="flex items-center gap-2 rounded-[var(--radius-md)] border border-border bg-surface px-3 py-1.5">

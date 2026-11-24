@@ -2,10 +2,11 @@
 
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { getThemeSlug, isFreeTheme } from "@/features/gamification/shop";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { ONBOARDED_COOKIE_NAME, ONBOARDED_COOKIE_OPTIONS } from "@/lib/supabase/onboarded-cookie";
 import { createClient } from "@/lib/supabase/server";
-import type { FreeTheme } from "@/types/domain";
+import type { ThemeKey } from "@/types/domain";
 import {
   normalizeTimeForDb,
   onboardingSchema,
@@ -85,6 +86,22 @@ export async function updateProfile(
     return { ok: false, error: "You must be signed in to update your profile." };
   }
 
+  // Ensure non-free shop skins are owned before saving
+  if (!isFreeTheme(parsed.data.theme)) {
+    const slug = getThemeSlug(parsed.data.theme);
+    const { data: ownedTheme } = await supabase
+      .from("user_inventory")
+      .select("id, shop_items!inner(slug)")
+      .eq("user_id", user.id)
+      .eq("shop_items.slug", slug)
+      .gt("quantity", 0)
+      .maybeSingle();
+
+    if (!ownedTheme) {
+      return { ok: false, error: "Unlock this theme in the Shop before equipping it." };
+    }
+  }
+
   const { error } = await supabase
     .from("profiles")
     .update({
@@ -110,7 +127,7 @@ export async function updateProfile(
 }
 
 export async function updateThemePreference(
-  theme: FreeTheme,
+  theme: ThemeKey,
 ): Promise<ProfileActionResult<undefined>> {
   if (!isSupabaseConfigured()) {
     return { ok: true, data: undefined };
@@ -130,6 +147,21 @@ export async function updateThemePreference(
     return { ok: true, data: undefined };
   }
 
+  if (!isFreeTheme(parsed.data.theme)) {
+    const slug = getThemeSlug(parsed.data.theme);
+    const { data: ownedTheme } = await supabase
+      .from("user_inventory")
+      .select("id, shop_items!inner(slug)")
+      .eq("user_id", user.id)
+      .eq("shop_items.slug", slug)
+      .gt("quantity", 0)
+      .maybeSingle();
+
+    if (!ownedTheme) {
+      return { ok: false, error: "Unlock this skin in the Shop first." };
+    }
+  }
+
   const { error } = await supabase
     .from("profiles")
     .update({ theme: parsed.data.theme })
@@ -140,5 +172,6 @@ export async function updateThemePreference(
   }
 
   revalidatePath("/", "layout");
+  revalidatePath("/shop");
   return { ok: true, data: undefined };
 }

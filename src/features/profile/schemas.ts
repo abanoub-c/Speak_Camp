@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { isValidTimezone } from "@/lib/date/tz";
 import {
+  ALL_THEMES,
   CEFR_LEVELS,
-  FREE_THEMES,
   LONG_PAUSE_MAX_MS,
   LONG_PAUSE_MIN_MS,
 } from "@/types/domain";
@@ -83,7 +83,7 @@ export const updateProfileSchema = z.object({
     .max(240, "Daily goal must be 240 minutes or fewer"),
   timezone: timezoneSchema,
   reminderTime: reminderTimeSchema,
-  theme: z.enum(FREE_THEMES),
+  theme: z.enum(ALL_THEMES),
   fillerWords: fillerWordsSchema,
   longPauseMs: z
     .number()
@@ -101,7 +101,7 @@ export type UpdateProfileInput = z.input<typeof updateProfileSchema>;
 export type UpdateProfileParsed = z.output<typeof updateProfileSchema>;
 
 export const updateThemeSchema = z.object({
-  theme: z.enum(FREE_THEMES),
+  theme: z.enum(ALL_THEMES),
 });
 
 export function normalizeTimeForDb(time?: string | null): string | null {

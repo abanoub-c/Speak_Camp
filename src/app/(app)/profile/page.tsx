@@ -31,9 +31,11 @@ export default async function ProfilePage() {
         profile={userData.profile}
         stats={userData.stats}
         email={userData.email}
+        equippedAvatarFrame={userData.shellUser.equippedAvatarFrame}
+        equippedProfileBadge={userData.shellUser.equippedProfileBadge}
       />
 
-      <ProfileForm profile={userData.profile} />
+      <ProfileForm profile={userData.profile} ownedThemes={userData.ownedThemes} />
 
       <AccountCard email={userData.email} />
     </div>

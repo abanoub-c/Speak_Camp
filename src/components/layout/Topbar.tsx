@@ -5,7 +5,9 @@ import Link from "next/link";
 import { Bell } from "lucide-react";
 import { PointsChip } from "@/components/gamification/PointsChip";
 import { LevelChip } from "@/components/gamification/LevelChip";
+import { getAvatarFrameClass } from "@/features/gamification/shop";
 import { formatLocalFullDate, getLocalGreeting } from "@/lib/date/tz";
+import { cn } from "@/lib/utils";
 import { getInitials, type ShellUser } from "@/types/domain";
 
 export interface TopbarProps {
@@ -53,8 +55,16 @@ export function Topbar({ user }: TopbarProps) {
       </div>
 
       <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-        <PointsChip balance={user?.pointsBalance ?? 0} className="hidden sm:inline-flex" />
-        <LevelChip level={user?.level ?? 1} progress={user?.levelProgress ?? 0} />
+        <PointsChip
+          balance={user?.pointsBalance ?? 0}
+          doubleActive={Boolean(user?.doublePointsUntil)}
+          className="hidden sm:inline-flex"
+        />
+        <LevelChip
+          level={user?.level ?? 1}
+          progress={user?.levelProgress ?? 0}
+          title={user?.levelTitle ?? "Camper"}
+        />
 
         <Link
           href="/notifications"
@@ -67,7 +77,10 @@ export function Topbar({ user }: TopbarProps) {
         <Link
           href="/profile"
           aria-label={`Profile (${displayName})`}
-          className="grid h-9 w-9 overflow-hidden place-items-center rounded-full bg-avatar-gradient text-[13px] font-bold text-text transition-opacity duration-150 hover:opacity-90"
+          className={cn(
+            "grid h-9 w-9 overflow-hidden place-items-center rounded-full bg-avatar-gradient text-[13px] font-bold text-text transition-opacity duration-150 hover:opacity-90",
+            getAvatarFrameClass(user?.equippedAvatarFrame),
+          )}
         >
           {user?.avatarUrl ? (
             // eslint-disable-next-line @next/next/no-img-element

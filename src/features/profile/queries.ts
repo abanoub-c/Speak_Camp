@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { getUserEquippedAndCredits } from "@/features/gamification/queries";
 import type { Database, Json } from "@/types/database";
 import {
   ALL_THEMES,
@@ -6,6 +7,7 @@ import {
   DEFAULT_FILLER_WORDS,
   DEFAULT_NOTIFICATION_PREFS,
   getLevelProgressPercent,
+  getLevelTitle,
   LONG_PAUSE_DEFAULT_MS,
   type CefrLevel,
   type NotificationPrefs,
@@ -112,6 +114,7 @@ export interface CurrentUserData {
   profile: Profile;
   stats: UserStats;
   shellUser: ShellUser;
+  ownedThemes: ThemeKey[];
 }
 
 /**
@@ -138,9 +141,10 @@ export const getCurrentUserData = cache(async (): Promise<CurrentUserData | null
       ? (claims.user_metadata as Record<string, unknown>)
       : {};
 
-  const [{ data: profileRow }, { data: statsRow }] = await Promise.all([
+  const [{ data: profileRow }, { data: statsRow }, equippedState] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
     supabase.from("user_stats").select("*").eq("user_id", userId).maybeSingle(),
+    getUserEquippedAndCredits(userId),
   ]);
 
   const fallbackName =
@@ -188,7 +192,13 @@ export const getCurrentUserData = cache(async (): Promise<CurrentUserData | null
     pointsBalance: stats.points_balance,
     lifetimePoints: stats.lifetime_points,
     level: stats.level,
+    levelTitle: getLevelTitle(stats.level),
     levelProgress: getLevelProgressPercent(stats.lifetime_points, stats.level),
+    streakFreezes: stats.streak_freezes,
+    doublePointsUntil: equippedState.doublePointsUntil,
+    equippedAvatarFrame: equippedState.equippedAvatarFrame,
+    equippedProfileBadge: equippedState.equippedProfileBadge,
+    equippedCelebration: equippedState.equippedCelebration,
   };
 
   return {
@@ -196,5 +206,6 @@ export const getCurrentUserData = cache(async (): Promise<CurrentUserData | null
     profile,
     stats,
     shellUser,
+    ownedThemes: equippedState.ownedThemes,
   };
 });

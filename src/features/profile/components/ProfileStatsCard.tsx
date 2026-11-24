@@ -1,10 +1,15 @@
-import { CalendarCheck, Clock, Coins, Flame, Star } from "lucide-react";
+import { CalendarCheck, Clock, Coins, Flame, Shield, Star } from "lucide-react";
+import { BadgeMedal } from "@/components/gamification/BadgeMedal";
 import { LevelBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { getAvatarFrameClass, PROFILE_BADGE_META } from "@/features/gamification/shop";
+import { cn } from "@/lib/utils";
 import {
   getInitials,
   getLevelTitle,
+  type AvatarFrameStyle,
   type Profile,
+  type ProfileBadgeStyle,
   type UserStats,
 } from "@/types/domain";
 
@@ -12,12 +17,21 @@ export interface ProfileStatsCardProps {
   profile: Profile;
   stats: UserStats;
   email: string | null;
+  equippedAvatarFrame?: AvatarFrameStyle | null;
+  equippedProfileBadge?: ProfileBadgeStyle | null;
 }
 
-export function ProfileStatsCard({ profile, stats, email }: ProfileStatsCardProps) {
+export function ProfileStatsCard({
+  profile,
+  stats,
+  email,
+  equippedAvatarFrame = null,
+  equippedProfileBadge = null,
+}: ProfileStatsCardProps) {
   const initials = getInitials(profile.display_name, email);
   const totalMinutes = Math.round(stats.total_practice_seconds / 60);
   const levelTitle = getLevelTitle(stats.level);
+  const badgeMeta = equippedProfileBadge ? PROFILE_BADGE_META[equippedProfileBadge] : null;
 
   const summaryItems = [
     {
@@ -56,7 +70,12 @@ export function ProfileStatsCard({ profile, stats, email }: ProfileStatsCardProp
     <Card variant="hero">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4 min-w-0">
-          <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full bg-avatar-gradient font-display text-[22px] font-bold text-text">
+          <div
+            className={cn(
+              "grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full bg-avatar-gradient font-display text-[22px] font-bold text-text",
+              getAvatarFrameClass(equippedAvatarFrame),
+            )}
+          >
             {profile.avatar_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -76,10 +95,32 @@ export function ProfileStatsCard({ profile, stats, email }: ProfileStatsCardProp
                 {profile.display_name || "Camper"}
               </h2>
               <LevelBadge level={profile.cefr_level} />
+              {badgeMeta && (
+                <BadgeMedal
+                  label={badgeMeta.label}
+                  icon={equippedProfileBadge === "fluency-spark" ? "sparkles" : "flame"}
+                  tone={badgeMeta.variant === "ember" ? "ember" : "info"}
+                  size="sm"
+                />
+              )}
+              {stats.streak_freezes > 0 && (
+                <BadgeMedal
+                  label={`${stats.streak_freezes} Freeze${stats.streak_freezes === 1 ? "" : "s"}`}
+                  icon="shield"
+                  tone="info"
+                  size="sm"
+                />
+              )}
             </div>
             {email && <p className="truncate text-[13px] text-text-muted">{email}</p>}
             <p className="text-[12px] text-text-faint">
               Timezone: <span className="font-mono text-text-muted">{profile.timezone}</span>
+              {stats.streak_freezes > 0 && (
+                <span className="ml-2 inline-flex items-center gap-1 text-info">
+                  <Shield className="h-3 w-3" aria-hidden="true" />
+                  Streak protected
+                </span>
+              )}
             </p>
           </div>
         </div>

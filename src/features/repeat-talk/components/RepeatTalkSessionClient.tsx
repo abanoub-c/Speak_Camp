@@ -50,6 +50,7 @@ import {
 import { analyzeAudioBlobWithVad } from "@/lib/audio/vad";
 import { cn } from "@/lib/utils";
 import type { AiProviderMode, PauseSegment } from "@/types/domain";
+import { useCelebrationStore } from "@/stores/celebration-store";
 import { finalizeRepeatTalkSessionAction, updateRepeatTalkTopicAction } from "../actions";
 import {
   createLiveCaptionsController,
@@ -765,7 +766,11 @@ export function RepeatTalkSessionClient({
       setFinalizeError(res.error ?? "Could not finalize Repeat Talk metrics.");
       return;
     }
-    toast.success("Repeat Talk session complete!");
+    if (res.data?.gamification) {
+      useCelebrationStore.getState().triggerReward(res.data.gamification);
+    } else {
+      toast.success("Repeat Talk session complete!");
+    }
     router.push(`/sessions/${session.id}`);
   }, [providerMode, router, session.id]);
 

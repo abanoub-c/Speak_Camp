@@ -155,7 +155,13 @@ export interface ShellUser {
   pointsBalance: number;
   lifetimePoints: number;
   level: number;
+  levelTitle: string;
   levelProgress: number;
+  streakFreezes: number;
+  doublePointsUntil: string | null;
+  equippedAvatarFrame: AvatarFrameStyle | null;
+  equippedProfileBadge: ProfileBadgeStyle | null;
+  equippedCelebration: CelebrationStyle | null;
 }
 
 /**
@@ -623,3 +629,111 @@ export interface AiClipRecord {
 }
 
 export type AiUsageKind = "tts" | "deep_report";
+
+export const SHOP_ITEM_KINDS = ["theme", "powerup", "ai_credit", "cosmetic"] as const;
+export type ShopItemKind = (typeof SHOP_ITEM_KINDS)[number];
+
+export const POINTS_LEDGER_REASONS = [
+  "session_complete",
+  "practice_minutes",
+  "camp_tasks_done",
+  "goal_hit",
+  "personal_best",
+  "streak_milestone",
+  "camp_complete",
+  "mistake_mastered",
+  "purchase",
+  "double_points_bonus",
+  "adjustment",
+] as const;
+export type PointsLedgerReason = (typeof POINTS_LEDGER_REASONS)[number];
+
+export type CosmeticSlot = "avatar_frame" | "profile_badge" | "celebration";
+export type AvatarFrameStyle = "ember-glow" | "trail-crown" | "summit-gold";
+export type ProfileBadgeStyle = "campfire-keeper" | "fluency-spark";
+export type CelebrationStyle = "fireflies";
+
+export interface ShopItemPayload {
+  themeKey?: ThemeKey;
+  mode?: "dark" | "light";
+  isFree?: boolean;
+  powerupType?: "streak_freeze" | "double_points";
+  maxStack?: number;
+  durationHours?: number;
+  creditKind?: "tts" | "deep_report" | "topic_pack";
+  grantAmount?: number;
+  cosmeticSlot?: CosmeticSlot;
+  frameStyle?: AvatarFrameStyle;
+  badgeStyle?: ProfileBadgeStyle;
+  celebrationStyle?: CelebrationStyle;
+  icon?: string;
+}
+
+export interface ShopItemRecord {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  kind: ShopItemKind;
+  price: number;
+  payload: ShopItemPayload;
+  sort_order: number;
+  active: boolean;
+}
+
+export interface UserInventoryRecord {
+  id: string;
+  user_id: string;
+  item_id: string;
+  quantity: number;
+  equipped: boolean;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ShopItemWithOwnership extends ShopItemRecord {
+  owned: boolean;
+  quantity: number;
+  equipped: boolean;
+  expiresAt: string | null;
+  isActiveNow: boolean;
+}
+
+export interface PointsLedgerEntry {
+  id: string;
+  user_id: string;
+  amount: number;
+  reason: PointsLedgerReason;
+  ref_id: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface RewardBreakdownItem {
+  reason: PointsLedgerReason;
+  label: string;
+  amount: number;
+  doubled?: boolean;
+}
+
+export interface GamificationRewardSummary {
+  totalPointsAwarded: number;
+  breakdown: RewardBreakdownItem[];
+  newBalance: number;
+  newLifetimePoints: number;
+  previousLevel: number;
+  newLevel: number;
+  newLevelTitle: string;
+  leveledUp: boolean;
+  doublePointsActive: boolean;
+  streak: {
+    currentStreak: number;
+    longestStreak: number;
+    totalPracticeDays: number;
+    streakIncremented: boolean;
+    freezesConsumed: number;
+    milestoneReached: number | null;
+    qualifiedToday: boolean;
+  };
+}

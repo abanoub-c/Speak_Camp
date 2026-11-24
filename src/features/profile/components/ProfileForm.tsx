@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { Check, Palette, Save, Sliders, UserCog } from "lucide-react";
+import { Check, Lock, Palette, Save, Sliders, Store, UserCog } from "lucide-react";
 import { toast } from "sonner";
+import { SKIN_CATALOG } from "@/features/gamification/shop";
 import { LevelBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,8 +29,8 @@ import {
   LONG_PAUSE_MAX_MS,
   LONG_PAUSE_MIN_MS,
   type CefrLevel,
-  type FreeTheme,
   type Profile,
+  type ThemeKey,
 } from "@/types/domain";
 import { updateProfile } from "../actions";
 import { formatTimeForInput, updateProfileSchema } from "../schemas";
@@ -36,28 +38,15 @@ import { FillerWordsEditor } from "./FillerWordsEditor";
 
 export interface ProfileFormProps {
   profile: Profile;
+  ownedThemes?: readonly ThemeKey[];
 }
 
-const THEME_CARDS: Array<{ id: FreeTheme; name: string; subtitle: string }> = [
-  {
-    id: "midnight",
-    name: "Midnight Campfire",
-    subtitle: "Default dark · warm ember glow",
-  },
-  {
-    id: "daybreak",
-    name: "Daybreak",
-    subtitle: "Crisp warm light · sunlit paper",
-  },
-];
-
-export function ProfileForm({ profile }: ProfileFormProps) {
+export function ProfileForm({ profile, ownedThemes = FREE_THEMES }: ProfileFormProps) {
   const router = useRouter();
   const { setTheme } = useTheme();
 
-  const initialFreeTheme: FreeTheme = (FREE_THEMES as readonly string[]).includes(profile.theme)
-    ? (profile.theme as FreeTheme)
-    : "midnight";
+  const ownedSet = React.useMemo(() => new Set<ThemeKey>([...FREE_THEMES, ...ownedThemes]), [ownedThemes]);
+  const initialTheme: ThemeKey = ownedSet.has(profile.theme) ? profile.theme : "midnight";
 
   const [displayName, setDisplayName] = React.useState(profile.display_name);
   const [cefrLevel, setCefrLevel] = React.useState<CefrLevel>(profile.cefr_level);
@@ -66,7 +55,7 @@ export function ProfileForm({ profile }: ProfileFormProps) {
   );
   const [timezone, setTimezone] = React.useState(profile.timezone);
   const [reminderTime, setReminderTime] = React.useState(formatTimeForInput(profile.reminder_time));
-  const [selectedTheme, setSelectedTheme] = React.useState<FreeTheme>(initialFreeTheme);
+  const [selectedTheme, setSelectedTheme] = React.useState<ThemeKey>(initialTheme);
   const [fillerWords, setFillerWords] = React.useState<string[]>(profile.filler_words);
   const [longPauseMs, setLongPauseMs] = React.useState<number>(profile.long_pause_ms);
   const [streakMinMinutes, setStreakMinMinutes] = React.useState<number>(
@@ -87,7 +76,8 @@ export function ProfileForm({ profile }: ProfileFormProps) {
   );
   const previewDate = React.useMemo(() => formatLocalFullDate(timezone), [timezone]);
 
-  function handleSelectTheme(nextTheme: FreeTheme) {
+  function handleSelectTheme(nextTheme: ThemeKey) {
+    if (!ownedSet.has(nextTheme)) return;
     setSelectedTheme(nextTheme);
     setTheme(nextTheme);
   }
@@ -270,25 +260,35 @@ export function ProfileForm({ profile }: ProfileFormProps) {
 
       {/* Theme Skin */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2">
             <Palette className="h-4 w-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
-            Appearance (Free Themes)
+            Appearance &amp; Theme Skins
           </CardTitle>
+          <Link
+            href="/shop?tab=themes"
+            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-primary hover:underline"
+          >
+            <Store className="h-3.5 w-3.5" aria-hidden="true" />
+            Theme Shop
+          </Link>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2" role="radiogroup" aria-label="Theme">
-            {THEME_CARDS.map((card) => {
-              const selected = selectedTheme === card.id;
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label="Theme">
+            {SKIN_CATALOG.map((skin) => {
+              const owned = ownedSet.has(skin.key);
+              const selected = selectedTheme === skin.key;
               return (
                 <button
-                  key={card.id}
+                  key={skin.key}
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  onClick={() => handleSelectTheme(card.id)}
+                  disabled={!owned}
+                  onClick={() => handleSelectTheme(skin.key)}
                   className={cn(
-                    "flex flex-col gap-3 rounded-[var(--radius-md)] border p-4 text-left transition-colors cursor-pointer",
+                    "flex flex-col gap-3 rounded-[var(--radius-md)] border p-4 text-left transition-colors",
+                    owned ? "cursor-pointer" : "cursor-not-allowed opacity-70",
                     selected
                       ? "border-primary bg-primary-soft"
                       : "border-border bg-surface-2 hover:border-text-faint",
@@ -296,10 +296,10 @@ export function ProfileForm({ profile }: ProfileFormProps) {
                 >
                   {/* Token-driven live mini preview */}
                   <div
-                    data-theme={card.id}
+                    data-theme={skin.key}
                     className="flex h-16 w-full items-center gap-2.5 rounded-[var(--radius-sm)] border border-border bg-bg p-3"
                   >
-                    <div className="h-9 w-9 rounded-[var(--radius-sm)] bg-surface border border-border grid place-items-center">
+                    <div className="grid h-9 w-9 place-items-center rounded-[var(--radius-sm)] border border-border bg-surface">
                       <span className="h-3 w-3 rounded-full bg-primary" />
                     </div>
                     <div className="flex-1 space-y-1.5">
@@ -312,22 +312,31 @@ export function ProfileForm({ profile }: ProfileFormProps) {
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-[14px] font-semibold text-text">{card.name}</p>
-                      <p className="text-[12px] text-text-muted">{card.subtitle}</p>
+                    <div className="min-w-0">
+                      <p className="truncate text-[14px] font-semibold text-text">{skin.name}</p>
+                      <p className="truncate text-[12px] text-text-muted">{skin.subtitle}</p>
                     </div>
-                    {selected && (
-                      <span className="grid h-6 w-6 place-items-center rounded-full bg-primary text-primary-fg">
+                    {selected ? (
+                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary text-primary-fg">
                         <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
                       </span>
-                    )}
+                    ) : !owned ? (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 font-num text-[11px] font-semibold text-text-muted">
+                        <Lock className="h-3 w-3" aria-hidden="true" />
+                        {skin.defaultPrice}
+                      </span>
+                    ) : null}
                   </div>
                 </button>
               );
             })}
           </div>
           <p className="mt-3 text-[12px] text-text-faint">
-            More skins (Forest, Ocean, Sakura, Neon Night, Desert Sun) unlock in the Shop in Phase 8.
+            Unlock Forest, Ocean, Sakura, Neon Night, and Desert Sun with earned points in the{" "}
+            <Link href="/shop?tab=themes" className="font-semibold text-primary hover:underline">
+              Shop
+            </Link>
+            .
           </p>
         </CardContent>
       </Card>

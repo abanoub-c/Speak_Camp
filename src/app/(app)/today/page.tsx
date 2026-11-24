@@ -71,6 +71,7 @@ export default async function TodayPage() {
             lastPracticeDate={stats.last_practice_date}
             localToday={localToday}
             streakMinMinutes={profile.streak_min_minutes}
+            streakFreezes={stats.streak_freezes}
             weekDays={weekDays}
           />
         </div>

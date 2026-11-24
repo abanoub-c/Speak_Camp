@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Coins,
   Cpu,
   Lightbulb,
   Loader2,
@@ -523,6 +524,11 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
                     {camp.emoji} {camp.name}
                   </Badge>
                 </Link>
+              )}
+              {session.points_awarded > 0 && (
+                <Badge variant="warning" className="font-num">
+                  <Coins className="h-3 w-3" aria-hidden="true" />+{session.points_awarded} pts
+                </Badge>
               )}
               {analysis?.ai.vocabulary.cefrEstimate && (
                 <LevelBadge level={analysis.ai.vocabulary.cefrEstimate} />

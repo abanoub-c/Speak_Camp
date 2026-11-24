@@ -1,22 +1,33 @@
 import type { Metadata } from "next";
-import { PagePlaceholder } from "@/components/layout/PagePlaceholder";
+import { redirect } from "next/navigation";
+import { ShopClient } from "@/features/gamification/components/ShopClient";
+import { getShopPageData } from "@/features/gamification/queries";
+import { getCurrentUserData } from "@/features/profile/queries";
 
 export const metadata: Metadata = {
   title: "Shop",
 };
 
-export default function ShopPage() {
-  return (
-    <PagePlaceholder
-      title="Shop"
-      description="Spend your earned points on app skins, power-ups, AI credits, and cosmetics."
-      phase="Phase 8"
-      highlights={[
-        "Unlockable themes: Forest, Ocean, Sakura, Neon Night, Desert Sun",
-        "Power-ups: Streak Freeze and Double Points (24h)",
-        "AI voice credits & Deep Feedback Reports",
-        "Live theme previews and inventory management",
-      ]}
-    />
-  );
+interface ShopPageProps {
+  searchParams: Promise<{ tab?: string }>;
+}
+
+export default async function ShopPage({ searchParams }: ShopPageProps) {
+  const userData = await getCurrentUserData();
+  if (!userData) {
+    redirect("/login");
+  }
+
+  const [{ tab }, shopData] = await Promise.all([
+    searchParams,
+    getShopPageData(
+      userData.profile.id,
+      userData.profile.theme,
+      userData.stats.points_balance,
+      userData.stats.lifetime_points,
+      userData.stats.streak_freezes,
+    ),
+  ]);
+
+  return <ShopClient initialData={shopData} initialTab={tab} />;
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { consumeShopAiCredit } from "@/features/gamification/engine";
 import {
   AI_SPEED_OPTIONS,
   AI_TTS_DAILY_FREE_QUOTA,
@@ -81,16 +82,26 @@ export async function POST(request: Request) {
   }
 
   const currentCount = usageRow?.count ?? 0;
+  let usedShopCredit = false;
+  let remainingShopCredits: number | null = null;
+
   if (currentCount >= AI_TTS_DAILY_FREE_QUOTA) {
-    return NextResponse.json(
-      {
-        error: `You've used all ${AI_TTS_DAILY_FREE_QUOTA} free AI voice generations for today. Your quota resets at midnight in your timezone (extra credits arrive in the Phase 8 Shop!).`,
-        code: "QUOTA_EXCEEDED",
-        used: currentCount,
-        limit: AI_TTS_DAILY_FREE_QUOTA,
-      },
-      { status: 429 },
-    );
+    // Check if the user owns extra AI Voice Credits from the Shop (Phase 8).
+    const creditRes = await consumeShopAiCredit(user.id, "ai-voice-credits-5");
+    if (!creditRes.consumed) {
+      return NextResponse.json(
+        {
+          error: `You've used all ${AI_TTS_DAILY_FREE_QUOTA} free AI voice generations for today. Grab an AI Voice Credits (+5) pack in the Shop or wait until midnight in your timezone.`,
+          code: "QUOTA_EXCEEDED",
+          used: currentCount,
+          limit: AI_TTS_DAILY_FREE_QUOTA,
+          shopCreditsRemaining: 0,
+        },
+        { status: 429 },
+      );
+    }
+    usedShopCredit = true;
+    remainingShopCredits = creditRes.remaining;
   }
 
   const accentHint = SHADOWING_ACCENT_META[accent].styleHint;
@@ -205,21 +216,23 @@ export async function POST(request: Request) {
     );
   }
 
-  // Increment daily quota usage cleanly.
-  const nextCount = currentCount + 1;
-  if (usageRow) {
-    await supabase
-      .from("ai_usage")
-      .update({ count: nextCount })
-      .eq("id", usageRow.id)
-      .eq("user_id", user.id);
-  } else {
-    await supabase.from("ai_usage").insert({
-      user_id: user.id,
-      local_date: localDate,
-      kind: "tts",
-      count: 1,
-    });
+  // Increment daily free quota usage only when using a free slot (shop credit already decremented).
+  const nextCount = usedShopCredit ? currentCount : currentCount + 1;
+  if (!usedShopCredit) {
+    if (usageRow) {
+      await supabase
+        .from("ai_usage")
+        .update({ count: nextCount })
+        .eq("id", usageRow.id)
+        .eq("user_id", user.id);
+    } else {
+      await supabase.from("ai_usage").insert({
+        user_id: user.id,
+        local_date: localDate,
+        kind: "tts",
+        count: 1,
+      });
+    }
   }
 
   const { data: signed } = await supabase.storage
@@ -232,6 +245,8 @@ export async function POST(request: Request) {
       quota: {
         used: nextCount,
         limit: AI_TTS_DAILY_FREE_QUOTA,
+        usedShopCredit,
+        shopCreditsRemaining: remainingShopCredits,
       },
     },
     { status: 201 },

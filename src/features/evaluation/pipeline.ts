@@ -16,6 +16,7 @@ import {
   DEFAULT_FILLER_WORDS,
   LONG_PAUSE_DEFAULT_MS,
   type AiProviderMode,
+  type GamificationRewardSummary,
   type PauseSegment,
   type SessionExerciseType,
   type ShadowingEvaluationSummary,
@@ -36,6 +37,7 @@ export interface EvaluationPipelineResult {
   transcript: string;
   metrics: ComputedRecordingMetrics;
   analysis: StoredRecordingAnalysis;
+  gamification: GamificationRewardSummary | null;
 }
 
 function parsePauses(raw: unknown): PauseSegment[] {
@@ -247,8 +249,8 @@ export async function runEvaluationPipeline(
       },
     };
 
-    // Stage 4: Persist metrics & mark done
-    await persistCompletedEvaluation(supabase, {
+    // Stage 4: Persist metrics, mark done, and run gamification awards
+    const gamification = await persistCompletedEvaluation(supabase, {
       recordingId: recording.id,
       sessionId: session.id,
       userId,
@@ -267,6 +269,7 @@ export async function runEvaluationPipeline(
       transcript: stt.text,
       metrics,
       analysis: storedAnalysis,
+      gamification,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : "Evaluation failed unexpectedly.";

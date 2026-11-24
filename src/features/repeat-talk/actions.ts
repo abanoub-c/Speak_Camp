@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { awardGamificationForSession } from "@/features/gamification/engine";
 import { evaluateContentRetentionWithFallback } from "@/lib/ai/providers/content-retention";
 import { getLocalToday } from "@/lib/date/tz";
 import {
@@ -15,6 +16,7 @@ import type {
   CategoryRecord,
   CampColorKey,
   CefrLevel,
+  GamificationRewardSummary,
   StoredRecordingAnalysis,
   TopicRecord,
 } from "@/types/domain";
@@ -306,7 +308,12 @@ export async function updateRepeatTalkTopicAction(input: {
 export async function finalizeRepeatTalkSessionAction(input: {
   sessionId: string;
   provider?: "auto" | "gemini" | "groq";
-}): Promise<RepeatTalkActionResult<{ sessionId: string }>> {
+}): Promise<
+  RepeatTalkActionResult<{
+    sessionId: string;
+    gamification: GamificationRewardSummary | null;
+  }>
+> {
   if (!isSupabaseConfigured()) {
     return { success: false, error: "Supabase is not configured." };
   }
@@ -486,6 +493,16 @@ export async function finalizeRepeatTalkSessionAction(input: {
     }
   }
 
+  const gamification = await awardGamificationForSession({
+    userId: user.id,
+    sessionId: session.id,
+    localDate: session.local_date,
+    durationSeconds: totalDuration,
+    campId: session.camp_id,
+    exerciseType: "repeat_talk",
+  });
+
+  revalidatePath("/", "layout");
   revalidatePath("/today");
   revalidatePath("/camps");
   if (session.camp_id) revalidatePath(`/camps/${session.camp_id}`);
@@ -494,5 +511,5 @@ export async function finalizeRepeatTalkSessionAction(input: {
   revalidatePath(`/sessions/${session.id}`);
   revalidatePath("/progress");
 
-  return { success: true, data: { sessionId: session.id } };
+  return { success: true, data: { sessionId: session.id, gamification } };
 }

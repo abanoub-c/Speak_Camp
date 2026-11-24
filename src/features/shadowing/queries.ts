@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { getUserCamps } from "@/features/camps/queries";
+import { getUserEquippedAndCredits } from "@/features/gamification/queries";
 import { getConfiguredAiProviders, type ConfiguredAiProviders } from "@/lib/ai/models";
 import { getLocalToday } from "@/lib/date/tz";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -72,6 +73,7 @@ export interface AiShadowingPageData {
   clips: AiClipRecord[];
   dailyQuotaUsed: number;
   dailyQuotaLimit: number;
+  shopAiCredits: number;
   todayShadowingSeconds: number;
   dailyTargetMinutes: number;
   activeCamps: ShadowingActiveCampOption[];
@@ -397,7 +399,7 @@ export const getAiShadowingPageData = cache(
     const ctx = await resolveShadowingContext(campIdParam);
     if (!ctx) return null;
 
-    const [clipsRes, usageRes] = await Promise.all([
+    const [clipsRes, usageRes, equippedState] = await Promise.all([
       ctx.supabase
         .from("ai_clips")
         .select("*")
@@ -411,6 +413,7 @@ export const getAiShadowingPageData = cache(
         .eq("local_date", ctx.localToday)
         .eq("kind", "tts")
         .maybeSingle(),
+      getUserEquippedAndCredits(ctx.user.id),
     ]);
 
     if (isMissingTableError(clipsRes.error)) {
@@ -418,6 +421,7 @@ export const getAiShadowingPageData = cache(
         clips: [],
         dailyQuotaUsed: 0,
         dailyQuotaLimit: AI_TTS_DAILY_FREE_QUOTA,
+        shopAiCredits: equippedState.aiVoiceCredits,
         todayShadowingSeconds: ctx.todayShadowingSeconds,
         dailyTargetMinutes: ctx.dailyTargetMinutes,
         activeCamps: ctx.activeCamps,
@@ -445,6 +449,7 @@ export const getAiShadowingPageData = cache(
       clips: clipsWithUrls,
       dailyQuotaUsed: usageRes.data?.count ?? 0,
       dailyQuotaLimit: AI_TTS_DAILY_FREE_QUOTA,
+      shopAiCredits: equippedState.aiVoiceCredits,
       todayShadowingSeconds: ctx.todayShadowingSeconds,
       dailyTargetMinutes: ctx.dailyTargetMinutes,
       activeCamps: ctx.activeCamps,

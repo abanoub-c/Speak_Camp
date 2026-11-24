@@ -85,12 +85,12 @@
 - **Demo:** after several sessions, Progress shows interactive charts with goals.
 
 ## Phase 8 — Streak, Points, Levels, Shop
-- [ ] Migration: points_ledger, shop_items, user_inventory; `award_points` + `refresh_streak` SQL functions
-- [ ] Streak logic (tz-aware, min minutes, freezes, milestones) (+ tests)
-- [ ] Points rules engine (`features/gamification/points.ts`) wired into session completion, goals, PBs, camp completion
-- [ ] Level curve + titles + `LevelUpModal` (confetti, reduced-motion safe)
-- [ ] Shop page (themes with live `ThemePreview`, power-ups, AI credits, cosmetics), purchase flow, inventory, equip theme
-- [ ] Additional skins: forest, ocean, sakura, neon-night, desert-sun
+- [x] Migration: points_ledger, shop_items, user_inventory; `award_points` + `refresh_streak` SQL functions
+- [x] Streak logic (tz-aware, min minutes, freezes, milestones) (+ tests)
+- [x] Points rules engine (`features/gamification/points.ts`) wired into session completion, goals, PBs, camp completion
+- [x] Level curve + titles + `LevelUpModal` (confetti, reduced-motion safe)
+- [x] Shop page (themes with live `ThemePreview`, power-ups, AI credits, cosmetics), purchase flow, inventory, equip theme
+- [x] Additional skins: forest, ocean, sakura, neon-night, desert-sun
 - **Demo:** earn points, level up, buy and equip a skin, buy a streak freeze.
 
 ## Phase 9 — Fix Your Mistakes

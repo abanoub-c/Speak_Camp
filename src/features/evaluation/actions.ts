@@ -1,13 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { awardGamificationForSession } from "@/features/gamification/engine";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
+import type { GamificationRewardSummary, SessionExerciseType } from "@/types/domain";
 import { sessionIdSchema, updateComfortSchema, updateNotesSchema } from "./schemas";
 
 export interface EvaluationActionResult {
   success: boolean;
   error?: string;
+  gamification?: GamificationRewardSummary | null;
 }
 
 /**
@@ -38,7 +41,7 @@ export async function updateSessionComfortAction(input: {
 
   const { data: session, error: lookupError } = await supabase
     .from("practice_sessions")
-    .select("id, camp_id, local_date, exercise_type")
+    .select("id, camp_id, local_date, exercise_type, duration_seconds, status")
     .eq("id", parsed.data.sessionId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -80,9 +83,23 @@ export async function updateSessionComfortAction(input: {
     return { success: false, error: metricError.message };
   }
 
+  let gamification: GamificationRewardSummary | null = null;
+  if (session.status === "done") {
+    gamification = await awardGamificationForSession({
+      userId: user.id,
+      sessionId: session.id,
+      localDate: session.local_date,
+      durationSeconds: Math.max(1, session.duration_seconds),
+      campId: session.camp_id,
+      exerciseType: session.exercise_type as SessionExerciseType,
+    });
+  }
+
+  revalidatePath("/", "layout");
   revalidatePath(`/sessions/${session.id}`);
   revalidatePath("/progress");
-  return { success: true };
+  revalidatePath("/today");
+  return { success: true, gamification };
 }
 
 /**

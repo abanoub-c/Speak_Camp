@@ -28,8 +28,9 @@ import {
 } from "@/lib/audio/idb-queue";
 import { getAudioFileExtension } from "@/lib/audio/recorder";
 import { cn } from "@/lib/utils";
+import { useCelebrationStore } from "@/stores/celebration-store";
 import { useRecorderStore, type CapturedRecording } from "@/stores/recorder-store";
-import type { AiProviderMode } from "@/types/domain";
+import type { AiProviderMode, GamificationRewardSummary } from "@/types/domain";
 import { AiProviderSelector } from "./AiProviderSelector";
 
 const FREE_TALK_PROMPTS = [
@@ -178,7 +179,11 @@ export function FreeTalkStudio({
           body: JSON.stringify({ provider: providerMode }),
         });
 
-        const analyzeJson = (await analyzeRes.json()) as { error?: string; code?: string };
+        const analyzeJson = (await analyzeRes.json()) as {
+          error?: string;
+          code?: string;
+          gamification?: GamificationRewardSummary | null;
+        };
 
         if (!analyzeRes.ok) {
           // Audio is already saved in Supabase! Let the user jump to the session page or retry.
@@ -189,7 +194,11 @@ export function FreeTalkStudio({
         }
 
         setStage("done");
-        toast.success("Evaluation ready!");
+        if (analyzeJson.gamification) {
+          useCelebrationStore.getState().triggerReward(analyzeJson.gamification);
+        } else {
+          toast.success("Evaluation ready!");
+        }
         resetRecorder();
         router.push(`/sessions/${sessionId}`);
       } finally {

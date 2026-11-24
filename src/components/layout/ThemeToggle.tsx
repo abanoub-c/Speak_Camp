@@ -20,9 +20,9 @@ export function ThemeToggle({ collapsed = false, className }: ThemeToggleProps) 
   }, []);
 
   const current = mounted ? (theme ?? "midnight") : "midnight";
-  const isMidnight = current === "midnight";
-  const nextTheme = isMidnight ? "daybreak" : "midnight";
-  const label = isMidnight ? "Skin: Daybreak" : "Skin: Midnight";
+  const isLight = current === "daybreak" || current === "sakura" || current === "desert-sun";
+  const nextTheme = isLight ? "midnight" : "daybreak";
+  const label = isLight ? "Quick: Midnight" : "Quick: Daybreak";
 
   function handleToggle() {
     setTheme(nextTheme);
@@ -41,7 +41,7 @@ export function ThemeToggle({ collapsed = false, className }: ThemeToggleProps) 
         className,
       )}
     >
-      {isMidnight ? (
+      {!isLight ? (
         <Sun className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
       ) : (
         <Moon className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />

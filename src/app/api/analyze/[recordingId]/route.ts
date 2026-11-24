@@ -133,6 +133,7 @@ export async function POST(request: Request, context: RouteContext) {
       metrics: result.metrics,
       shadowing: result.analysis.shadowing ?? null,
       meta: result.analysis.meta,
+      gamification: result.gamification ?? null,
     });
   } catch (err) {
     if (err instanceof AiConfigError) {

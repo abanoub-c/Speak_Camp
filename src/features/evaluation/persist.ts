@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { awardGamificationForSession } from "@/features/gamification/engine";
 import type { MetricResultEntry } from "@/lib/metrics";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database, Json } from "@/types/database";
 import type {
+  GamificationRewardSummary,
   RecordingStatus,
   SessionExerciseType,
   SessionStatus,
@@ -161,7 +163,7 @@ export async function persistCompletedEvaluation(
     })
     .eq("id", input.sessionId);
 
-  // 4. Increment user_stats counters once on first transition to done (full streak/points engine in Phase 8).
+  // 4. Increment user_stats counters once on first transition to done, then run full Phase 8 gamification engine.
   if (!wasSessionAlreadyDone && !input.wasAlreadyDone && allExpectedRoundsDone) {
     try {
       const admin = createAdminClient();
@@ -184,6 +186,20 @@ export async function persistCompletedEvaluation(
       // Non-fatal if service role key is unavailable in local dev.
     }
   }
+
+  let gamification: GamificationRewardSummary | null = null;
+  if (allExpectedRoundsDone) {
+    gamification = await awardGamificationForSession({
+      userId: input.userId,
+      sessionId: input.sessionId,
+      localDate: input.localDate,
+      durationSeconds: Math.max(1, totalDuration),
+      campId: input.campId,
+      exerciseType: input.exerciseType,
+    });
+  }
+
+  return gamification;
 }
 
 export async function markEvaluationFailed(

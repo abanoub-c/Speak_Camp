@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useTheme } from "next-themes";
 import { AVAILABLE_THEMES, type AppTheme } from "@/components/providers/ThemeProvider";
+import { GamificationCelebrationHost } from "@/components/gamification/GamificationCelebrationHost";
 import type { ShellUser } from "@/types/domain";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
@@ -40,6 +41,7 @@ export function AppShell({ children, user }: AppShellProps) {
         </main>
       </div>
       <BottomNav />
+      <GamificationCelebrationHost celebrationStyle={user?.equippedCelebration ?? null} />
     </div>
   );
 }

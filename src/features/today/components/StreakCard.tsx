@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { Flame } from "lucide-react";
+import { Flame, Shield } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { getNextStreakMilestone, getStreakDisplayInfo } from "@/features/gamification/streak";
 import { cn } from "@/lib/utils";
 import type { WeekPracticeDay } from "../lib/tasks";
 
@@ -14,6 +15,7 @@ export interface StreakCardProps {
   lastPracticeDate: string | null;
   localToday: string;
   streakMinMinutes: number;
+  streakFreezes?: number;
   weekDays: readonly WeekPracticeDay[];
   className?: string;
 }
@@ -61,21 +63,33 @@ export function StreakCard({
   lastPracticeDate,
   localToday,
   streakMinMinutes,
+  streakFreezes = 0,
   weekDays,
   className,
 }: StreakCardProps) {
-  const practicedToday = lastPracticeDate === localToday;
-  const isAtRisk = currentStreak > 0 && !practicedToday;
-  const isActiveFire = currentStreak > 0 && practicedToday;
+  const displayInfo = getStreakDisplayInfo({
+    currentStreak,
+    lastPracticeDate,
+    localToday,
+    streakFreezes,
+  });
+  const displayedStreak = displayInfo.effectiveStreak;
+  const isActiveFire = displayInfo.state === "active";
+  const isAtRisk = displayInfo.state === "at_risk";
+  const isFreezeProtected = displayInfo.state === "freeze_protected";
+  const nextMilestone = getNextStreakMilestone(displayedStreak);
 
-  const animatedStreak = useCountUp(currentStreak);
+  const animatedStreak = useCountUp(displayedStreak);
   const animatedTotalDays = useCountUp(totalPracticeDays);
 
   let statusLabel: string;
-  let statusVariant: "ember" | "warning" | "default";
+  let statusVariant: "ember" | "warning" | "info" | "default";
   if (isActiveFire) {
     statusLabel = "On fire";
     statusVariant = "ember";
+  } else if (isFreezeProtected) {
+    statusLabel = "Freeze armed";
+    statusVariant = "info";
   } else if (isAtRisk) {
     statusLabel = "Practice today";
     statusVariant = "warning";
@@ -86,11 +100,15 @@ export function StreakCard({
 
   let coachSubtext: string;
   if (isActiveFire) {
-    coachSubtext = "You showed up today — your campfire stays bright.";
+    coachSubtext = nextMilestone
+      ? `${nextMilestone.daysRemaining} day${nextMilestone.daysRemaining === 1 ? "" : "s"} to your ${nextMilestone.target}-day milestone (+${nextMilestone.bonusPoints} pts).`
+      : "You showed up today — your campfire stays bright.";
+  } else if (isFreezeProtected) {
+    coachSubtext = `Your Streak Freeze covers yesterday — speak ${streakMinMinutes}m today to make it ${displayedStreak + 1}.`;
   } else if (isAtRisk) {
-    coachSubtext = `Practice today before midnight to make it ${currentStreak + 1}.`;
+    coachSubtext = `Practice ${streakMinMinutes}m today before midnight to make it ${displayedStreak + 1}.`;
   } else if (totalPracticeDays > 0) {
-    coachSubtext = "Welcome back — let's restart the fire today.";
+    coachSubtext = "You missed yesterday — let's restart the fire today.";
   } else {
     coachSubtext = `Speak for ${streakMinMinutes} minutes today to start Day 1.`;
   }
@@ -103,14 +121,22 @@ export function StreakCard({
     >
       <div>
         {/* Card overline + status chip */}
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[12px] font-semibold uppercase tracking-[0.08em] text-text-muted">
             Your streak
           </h2>
-          <Badge variant={statusVariant}>
-            <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-            {statusLabel}
-          </Badge>
+          <div className="flex items-center gap-1.5">
+            {streakFreezes > 0 && (
+              <Badge variant="info" className="font-num" title="Streak Freezes armed">
+                <Shield className="h-3 w-3" aria-hidden="true" />
+                {streakFreezes}
+              </Badge>
+            )}
+            <Badge variant={statusVariant}>
+              <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+              {statusLabel}
+            </Badge>
+          </div>
         </div>
 
         {/* Dominant Hero Streak Number */}
@@ -120,9 +146,11 @@ export function StreakCard({
               "flex h-14 w-14 shrink-0 items-center justify-center rounded-[var(--radius-md)] sm:h-16 sm:w-16",
               isActiveFire
                 ? "bg-primary-soft text-primary"
-                : isAtRisk
-                  ? "bg-warning-soft text-warning"
-                  : "bg-surface-2 text-text-faint",
+                : isFreezeProtected
+                  ? "bg-info-soft text-info"
+                  : isAtRisk
+                    ? "bg-warning-soft text-warning"
+                    : "bg-surface-2 text-text-faint",
             )}
             aria-hidden="true"
           >
@@ -138,7 +166,7 @@ export function StreakCard({
           <div
             className={cn(
               "font-num text-[76px] font-bold leading-[0.88] tracking-[-0.03em] sm:text-[96px]",
-              currentStreak > 0 ? "text-primary" : "text-text",
+              displayedStreak > 0 ? "text-primary" : "text-text",
             )}
           >
             {animatedStreak}

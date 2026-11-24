@@ -18,6 +18,7 @@ import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { useShadowTimerStore } from "@/stores/shadow-timer-store";
+import { useCelebrationStore } from "@/stores/celebration-store";
 import { completeShadowingSessionAction } from "../actions";
 import { SHADOWING_DIFFICULTY_OPTIONS } from "../constants";
 import { formatClockTime } from "../lib/youtube";
@@ -85,7 +86,11 @@ export function ShadowingFinishDialog({
     }
 
     markSaved(res.data.sessionId, res.data.durationSeconds);
-    toast.success("Shadowing session saved!");
+    if (res.data.gamification) {
+      useCelebrationStore.getState().triggerReward(res.data.gamification);
+    } else {
+      toast.success("Shadowing session saved!");
+    }
     onOpenChange(false);
 
     if (navigateToResults) {

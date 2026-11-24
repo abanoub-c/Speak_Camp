@@ -1,12 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { awardGamificationForSession } from "@/features/gamification/engine";
 import { getLocalToday } from "@/lib/date/tz";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 import type { Database, Json } from "@/types/database";
-import type { VideoRecord } from "@/types/domain";
+import type { GamificationRewardSummary, VideoRecord } from "@/types/domain";
 import {
   extractYouTubeId,
   getYouTubeThumbnailUrl,
@@ -331,8 +332,15 @@ export async function persistShadowingProgress(
     difficulty?: number | null;
     notes?: string;
     markDone?: boolean;
+    isAutosaveTick?: boolean;
   },
-): Promise<ShadowingActionResult<{ sessionId: string; durationSeconds: number }>> {
+): Promise<
+  ShadowingActionResult<{
+    sessionId: string;
+    durationSeconds: number;
+    gamification?: GamificationRewardSummary | null;
+  }>
+> {
   if (!isSupabaseConfigured()) {
     return { success: false, error: "Supabase is not configured." };
   }
@@ -521,11 +529,25 @@ export async function persistShadowingProgress(
     }
   }
 
+  let gamification: GamificationRewardSummary | null = null;
+  if (input.markDone || finalDuration >= 10) {
+    gamification = await awardGamificationForSession({
+      userId: user.id,
+      sessionId,
+      localDate: effectiveLocalDate,
+      durationSeconds: finalDuration,
+      campId: effectiveCampId,
+      exerciseType: "shadowing",
+      isAutosaveTick: input.isAutosaveTick,
+    });
+  }
+
   return {
     success: true,
     data: {
       sessionId,
       durationSeconds: finalDuration,
+      gamification,
     },
   };
 }
@@ -535,7 +557,13 @@ export async function persistShadowingProgress(
  */
 export async function autosaveShadowingProgressAction(
   input: AutosaveShadowingInput,
-): Promise<ShadowingActionResult<{ sessionId: string; durationSeconds: number }>> {
+): Promise<
+  ShadowingActionResult<{
+    sessionId: string;
+    durationSeconds: number;
+    gamification?: GamificationRewardSummary | null;
+  }>
+> {
   const parsed = autosaveShadowingSchema.safeParse(input);
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid timer payload." };
@@ -544,6 +572,7 @@ export async function autosaveShadowingProgressAction(
   return persistShadowingProgress({
     ...parsed.data,
     markDone: parsed.data.durationSeconds >= 10,
+    isAutosaveTick: true,
   });
 }
 
@@ -552,7 +581,13 @@ export async function autosaveShadowingProgressAction(
  */
 export async function completeShadowingSessionAction(
   input: CompleteShadowingSessionInput,
-): Promise<ShadowingActionResult<{ sessionId: string; durationSeconds: number }>> {
+): Promise<
+  ShadowingActionResult<{
+    sessionId: string;
+    durationSeconds: number;
+    gamification?: GamificationRewardSummary | null;
+  }>
+> {
   const parsed = completeShadowingSessionSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -564,9 +599,11 @@ export async function completeShadowingSessionAction(
   const res = await persistShadowingProgress({
     ...parsed.data,
     markDone: true,
+    isAutosaveTick: false,
   });
 
   if (res.success) {
+    revalidatePath("/", "layout");
     revalidatePath("/today");
     revalidatePath("/shadowing");
     revalidatePath("/camps");
