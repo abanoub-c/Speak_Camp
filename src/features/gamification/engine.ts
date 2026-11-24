@@ -1,4 +1,5 @@
 import { getMetricDefinition } from "@/features/camps/constants";
+import { createAndDeliverNotification } from "@/features/notifications/service";
 import { generateTodayTasks } from "@/features/today/lib/tasks";
 import { normalizePracticeWeekdays, resolveCampStatus } from "@/lib/date/camp-days";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -173,13 +174,23 @@ export async function awardGamificationForSession(
     if (s.streak_incremented && s.milestone_reached) {
       const milestonePts = getStreakMilestoneBonus(s.milestone_reached);
       if (milestonePts > 0) {
-        await grant(
+        const awarded = await grant(
           milestonePts,
           "streak_milestone",
           `${s.milestone_reached}-day streak milestone`,
           null,
           `streak-milestone:${s.milestone_reached}:${input.localDate}`,
         );
+        if (awarded > 0) {
+          await createAndDeliverNotification({
+            userId: input.userId,
+            type: "streak_milestone",
+            title: `${s.milestone_reached}-day streak milestone! 🔥`,
+            body: `Incredible consistency! You earned +${awarded} bonus points for reaching ${s.milestone_reached} consecutive days.`,
+            link: "/today",
+            dedupeKey: `streak_milestone:${s.milestone_reached}:${input.localDate}`,
+          }).catch(() => undefined);
+        }
       }
     }
   }
@@ -387,13 +398,23 @@ export async function awardGamificationForSession(
           .eq("user_id", input.userId)
           .is("achieved_at", null);
 
-        await grant(
+        const awarded = await grant(
           POINTS_RULES.GOAL_HIT,
           "goal_hit",
           `Goal hit: ${hit.label}`,
           hit.goalId,
           `goal-hit:${hit.goalId}`,
         );
+        if (awarded > 0) {
+          await createAndDeliverNotification({
+            userId: input.userId,
+            type: "goal_achieved",
+            title: `Goal achieved: ${hit.label} 🎯`,
+            body: `You hit your camp target and earned +${awarded} points. Keep the momentum going!`,
+            link: input.campId ? `/camps/${input.campId}` : "/progress",
+            dedupeKey: `goal_achieved:${hit.goalId}`,
+          }).catch(() => undefined);
+        }
       }
 
       // 5b. Personal Bests across core metrics (compare against all prior sessions)
@@ -429,13 +450,23 @@ export async function awardGamificationForSession(
 
         const pbHits = detectNewPersonalBests(sessionMetrics, priorBestByMetric);
         for (const pb of pbHits) {
-          await grant(
+          const awarded = await grant(
             POINTS_RULES.PERSONAL_BEST,
             "personal_best",
             `New PB: ${pb.label}`,
             input.sessionId,
             `pb:${input.sessionId}:${pb.metricKey}`,
           );
+          if (awarded > 0) {
+            await createAndDeliverNotification({
+              userId: input.userId,
+              type: "personal_best",
+              title: `New personal best: ${pb.label} ⭐`,
+              body: `You set a new record of ${pb.newValue} on ${pb.label} (+${awarded} pts).`,
+              link: `/sessions/${input.sessionId}`,
+              dedupeKey: `personal_best:${input.sessionId}:${pb.metricKey}`,
+            }).catch(() => undefined);
+          }
         }
       }
     }
@@ -481,6 +512,18 @@ export async function awardGamificationForSession(
   }
 
   const prevLevel = initialLevel ?? latestLevel;
+
+  if (latestLevel > prevLevel) {
+    const newTitle = getLevelTitle(latestLevel);
+    await createAndDeliverNotification({
+      userId: input.userId,
+      type: "level_up",
+      title: `Level ${latestLevel} unlocked — ${newTitle}!`,
+      body: `You climbed from Level ${prevLevel} to Level ${latestLevel}. Visit the Shop to spend your points!`,
+      link: "/shop",
+      dedupeKey: `level_up:${latestLevel}`,
+    }).catch(() => undefined);
+  }
 
   return {
     totalPointsAwarded,
@@ -555,10 +598,34 @@ async function awardCampCompletionBonusInternal(
   }
 
   const row = awardData[0] as unknown as AwardRpcRow;
-  void campName;
+  const awardedAmount = row.duplicate_skipped ? 0 : row.awarded_amount;
+
+  await createAndDeliverNotification({
+    userId,
+    type: "camp_completed",
+    title: `Camp completed: ${campName} 🏆`,
+    body:
+      awardedAmount > 0
+        ? `Congratulations! You finished ${campName} and earned +${awardedAmount} bonus points.`
+        : `Congratulations on completing ${campName}! Review your results on the camp page.`,
+    link: `/camps/${campId}`,
+    dedupeKey: `camp_completed:${campId}`,
+  }).catch(() => undefined);
+
+  if (row.leveled_up) {
+    const newTitle = getLevelTitle(row.new_level);
+    await createAndDeliverNotification({
+      userId,
+      type: "level_up",
+      title: `Level ${row.new_level} unlocked — ${newTitle}!`,
+      body: `Completing ${campName} pushed you to Level ${row.new_level}!`,
+      link: "/shop",
+      dedupeKey: `level_up:${row.new_level}`,
+    }).catch(() => undefined);
+  }
 
   return {
-    awardedAmount: row.duplicate_skipped ? 0 : row.awarded_amount,
+    awardedAmount,
     newBalance: row.new_balance,
     newLifetimePoints: row.new_lifetime_points,
     previousLevel: row.previous_level,

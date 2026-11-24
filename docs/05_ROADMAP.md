@@ -102,11 +102,11 @@
 - **Demo:** pick "Subject–verb agreement", complete drill, see status move to practicing/mastered.
 
 ## Phase 10 — Notifications & PWA
-- [ ] Migration: notifications, push_subscriptions
-- [ ] In-app notification center + bell badge
-- [ ] PWA manifest, service worker, install prompt
-- [ ] Web Push opt-in + VAPID; cron routes (reminders, streak-at-risk, camp events, weekly summary)
-- [ ] Notification preferences + quiet hours
+- [x] Migration: notifications, push_subscriptions
+- [x] In-app notification center + bell badge
+- [x] PWA manifest, service worker, install prompt
+- [x] Web Push opt-in + VAPID; cron routes (reminders, streak-at-risk, camp events, weekly summary)
+- [x] Notification preferences + quiet hours
 - **Demo:** receive a push reminder at the configured time.
 
 ## Phase 11 — Polish & Ship

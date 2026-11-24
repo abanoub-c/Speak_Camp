@@ -55,6 +55,10 @@ function toNotificationPrefs(raw: Json): NotificationPrefs {
         : DEFAULT_NOTIFICATION_PREFS.goal_achieved,
     level_up:
       typeof obj.level_up === "boolean" ? obj.level_up : DEFAULT_NOTIFICATION_PREFS.level_up,
+    personal_best:
+      typeof obj.personal_best === "boolean"
+        ? obj.personal_best
+        : DEFAULT_NOTIFICATION_PREFS.personal_best,
     weekly_summary:
       typeof obj.weekly_summary === "boolean"
         ? obj.weekly_summary
@@ -141,11 +145,19 @@ export const getCurrentUserData = cache(async (): Promise<CurrentUserData | null
       ? (claims.user_metadata as Record<string, unknown>)
       : {};
 
-  const [{ data: profileRow }, { data: statsRow }, equippedState] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
-    supabase.from("user_stats").select("*").eq("user_id", userId).maybeSingle(),
-    getUserEquippedAndCredits(userId),
-  ]);
+  const [{ data: profileRow }, { data: statsRow }, equippedState, unreadNotifRes] =
+    await Promise.all([
+      supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
+      supabase.from("user_stats").select("*").eq("user_id", userId).maybeSingle(),
+      getUserEquippedAndCredits(userId),
+      supabase
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .is("read_at", null),
+    ]);
+
+  const unreadNotificationsCount = unreadNotifRes.error ? 0 : (unreadNotifRes.count ?? 0);
 
   const fallbackName =
     (typeof userMetadata.full_name === "string" && userMetadata.full_name.trim()) ||
@@ -199,6 +211,7 @@ export const getCurrentUserData = cache(async (): Promise<CurrentUserData | null
     equippedAvatarFrame: equippedState.equippedAvatarFrame,
     equippedProfileBadge: equippedState.equippedProfileBadge,
     equippedCelebration: equippedState.equippedCelebration,
+    unreadNotificationsCount,
   };
 
   return {

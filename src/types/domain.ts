@@ -93,6 +93,7 @@ export interface NotificationPrefs {
   camp_events: boolean;
   goal_achieved: boolean;
   level_up: boolean;
+  personal_best: boolean;
   weekly_summary: boolean;
   quiet_hours_start?: string | null;
   quiet_hours_end?: string | null;
@@ -104,6 +105,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   camp_events: true,
   goal_achieved: true,
   level_up: true,
+  personal_best: true,
   weekly_summary: true,
   quiet_hours_start: null,
   quiet_hours_end: null,
@@ -162,6 +164,7 @@ export interface ShellUser {
   equippedAvatarFrame: AvatarFrameStyle | null;
   equippedProfileBadge: ProfileBadgeStyle | null;
   equippedCelebration: CelebrationStyle | null;
+  unreadNotificationsCount: number;
 }
 
 /**
@@ -825,4 +828,40 @@ export interface MistakeListItem extends MistakeRecord {
     context: string;
   } | null;
   drillAttemptCount: number;
+}
+
+export const NOTIFICATION_TYPES = [
+  "daily_reminder",
+  "streak_at_risk",
+  "camp_starts_tomorrow",
+  "camp_ends_soon",
+  "camp_completed",
+  "goal_achieved",
+  "level_up",
+  "personal_best",
+  "streak_milestone",
+  "weekly_summary",
+  "test",
+] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+export interface NotificationRecord {
+  id: string;
+  user_id: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  link: string;
+  metadata: Record<string, unknown>;
+  dedupe_key: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface PushSubscriptionSummary {
+  id: string;
+  endpoint: string;
+  user_agent: string;
+  last_used_at: string | null;
+  created_at: string;
 }

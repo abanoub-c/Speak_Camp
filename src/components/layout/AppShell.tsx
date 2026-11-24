@@ -4,6 +4,7 @@ import * as React from "react";
 import { useTheme } from "next-themes";
 import { AVAILABLE_THEMES, type AppTheme } from "@/components/providers/ThemeProvider";
 import { GamificationCelebrationHost } from "@/components/gamification/GamificationCelebrationHost";
+import { InstallPromptBanner } from "@/components/pwa/InstallPromptBanner";
 import type { ShellUser } from "@/types/domain";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
@@ -37,6 +38,7 @@ export function AppShell({ children, user }: AppShellProps) {
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar user={user} />
         <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pb-24 pt-6 sm:px-8 sm:pb-16 sm:pt-7">
+          <InstallPromptBanner />
           {children}
         </main>
       </div>

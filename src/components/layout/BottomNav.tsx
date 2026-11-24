@@ -18,6 +18,7 @@ import {
   Palette,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useNotificationsStore } from "@/stores/notifications-store";
 import {
   Sheet,
   SheetContent,
@@ -35,6 +36,7 @@ export function BottomNav() {
   const pathname = usePathname();
   const [practiceOpen, setPracticeOpen] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
+  const unreadCount = useNotificationsStore((s) => s.unreadCount) ?? 0;
 
   const practiceActive =
     isNavActive(pathname, "/shadowing") ||
@@ -156,7 +158,15 @@ export function BottomNav() {
               moreActive ? "text-primary" : "text-text-muted",
             )}
           >
-            <MoreHorizontal className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            <span className="relative">
+              <MoreHorizontal className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+              {unreadCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-primary"
+                />
+              )}
+            </span>
             <span>More</span>
           </button>
         </SheetTrigger>
@@ -185,7 +195,12 @@ export function BottomNav() {
                 )}
               >
                 <Icon className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <span>{label}</span>
+                <span className="flex-1">{label}</span>
+                {href === "/notifications" && unreadCount > 0 && (
+                  <span className="rounded-full bg-primary px-2 py-0.5 font-display text-[11px] font-bold text-primary-fg">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
               </Link>
             ))}
             <div className="mt-2 border-t border-border pt-2">

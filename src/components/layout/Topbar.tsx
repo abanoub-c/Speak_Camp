@@ -9,6 +9,7 @@ import { getAvatarFrameClass } from "@/features/gamification/shop";
 import { formatLocalFullDate, getLocalGreeting } from "@/lib/date/tz";
 import { cn } from "@/lib/utils";
 import { useCelebrationStore } from "@/stores/celebration-store";
+import { useNotificationsStore } from "@/stores/notifications-store";
 import { getInitials, type ShellUser } from "@/types/domain";
 
 export interface TopbarProps {
@@ -20,11 +21,20 @@ export function Topbar({ user }: TopbarProps) {
   const displayName = user?.displayName ?? "Camper";
   const liveStats = useCelebrationStore((s) => s.liveStats);
   const syncLiveStats = useCelebrationStore((s) => s.syncLiveStats);
+  const storeUnreadCount = useNotificationsStore((s) => s.unreadCount);
+  const setUnreadCount = useNotificationsStore((s) => s.setUnreadCount);
 
   // Sync live stats only when the server layout delivers new primitive stat values
   const serverBalance = user?.pointsBalance;
   const serverLifetime = user?.lifetimePoints;
   const serverLevel = user?.level;
+  const serverUnread = user?.unreadNotificationsCount;
+
+  React.useEffect(() => {
+    if (serverUnread !== undefined) {
+      setUnreadCount(serverUnread);
+    }
+  }, [serverUnread, setUnreadCount]);
 
   React.useEffect(() => {
     if (
@@ -72,6 +82,8 @@ export function Topbar({ user }: TopbarProps) {
   }, [timezone, displayName]);
 
   const initials = getInitials(displayName, user?.email);
+  const displayedUnread = storeUnreadCount ?? user?.unreadNotificationsCount ?? 0;
+  const unreadLabel = displayedUnread > 99 ? "99+" : String(displayedUnread);
 
   return (
     <header
@@ -99,10 +111,22 @@ export function Topbar({ user }: TopbarProps) {
 
         <Link
           href="/notifications"
-          aria-label="Notifications"
+          aria-label={
+            displayedUnread > 0
+              ? `Notifications (${displayedUnread} unread)`
+              : "Notifications"
+          }
           className="relative grid h-9 w-9 place-items-center rounded-full border border-border bg-surface text-text-muted transition-colors duration-150 hover:bg-surface-2 hover:text-text"
         >
           <Bell className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+          {displayedUnread > 0 && (
+            <span
+              aria-hidden="true"
+              className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 font-display text-[10px] font-bold leading-none text-primary-fg ring-2 ring-bg"
+            >
+              {unreadLabel}
+            </span>
+          )}
         </Link>
 
         <Link

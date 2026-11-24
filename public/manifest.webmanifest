@@ -1,0 +1,61 @@
+{
+  "name": "SpeakCamp — Daily English Speaking Practice",
+  "short_name": "SpeakCamp",
+  "description": "Go to speaking camp every day. Practice English Shadowing and Repeat Talk with automatic evaluation, camps, streaks, and progress charts.",
+  "start_url": "/today",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0B0F1A",
+  "theme_color": "#FF7A45",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Today's Camp",
+      "short_name": "Today",
+      "description": "View your streak and today's speaking tasks",
+      "url": "/today",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Shadowing",
+      "short_name": "Shadowing",
+      "description": "Practice shadowing videos and AI voices",
+      "url": "/shadowing",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Repeat Talk",
+      "short_name": "Repeat Talk",
+      "description": "Start a 4/3/2 fluency session",
+      "url": "/repeat-talk",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

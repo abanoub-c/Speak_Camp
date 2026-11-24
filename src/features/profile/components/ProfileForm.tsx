@@ -240,7 +240,15 @@ export function ProfileForm({ profile, ownedThemes = FREE_THEMES }: ProfileFormP
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="profile-reminder">Daily reminder time</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="profile-reminder">Daily reminder time</Label>
+                <Link
+                  href="/notifications?tab=preferences"
+                  className="text-[12px] font-medium text-primary hover:underline"
+                >
+                  Push &amp; quiet hours →
+                </Link>
+              </div>
               <Input
                 id="profile-reminder"
                 type="time"
