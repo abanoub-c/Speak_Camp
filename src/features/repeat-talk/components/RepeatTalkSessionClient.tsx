@@ -221,6 +221,8 @@ export function RepeatTalkSessionClient({
   );
   const barHistoryRef = React.useRef<number[]>([]);
   const finalizedTriggeredRef = React.useRef<boolean>(false);
+  // Serializes AI analysis calls across rounds so concurrent bursts don't hit free-tier RPM/TPM limits.
+  const analysisQueueRef = React.useRef<Promise<void>>(Promise.resolve());
 
   React.useEffect(() => {
     setCaptionsSupported(isLiveCaptionsSupported());
@@ -404,49 +406,67 @@ export function RepeatTalkSessionClient({
           updateJob(roundIndex, { stage: "transcribing", error: null });
         }
 
-        // Poll stage while POST /api/analyze/[recordingId] runs
-        let polling = true;
-        const pollTimer = window.setInterval(async () => {
-          if (!polling || !recordingId) return;
-          try {
-            const pollRes = await fetch(`/api/analyze/${recordingId}`, { cache: "no-store" });
-            if (!pollRes.ok) return;
-            const pollData = (await pollRes.json()) as { status?: string };
-            if (pollData.status === "analyzing") {
-              updateJob(roundIndex, { stage: "analyzing" });
+        const targetRecordingId = recordingId;
+
+        // Queue server-side AI evaluation one round at a time to avoid rate-limit bursts.
+        const queuedTask = analysisQueueRef.current
+          .catch(() => undefined)
+          .then(async () => {
+            updateJob(roundIndex, { stage: "transcribing", error: null });
+
+            let polling = true;
+            const pollTimer = window.setInterval(async () => {
+              if (!polling || !targetRecordingId) return;
+              try {
+                const pollRes = await fetch(`/api/analyze/${targetRecordingId}`, {
+                  cache: "no-store",
+                });
+                if (!pollRes.ok) return;
+                const pollData = (await pollRes.json()) as { status?: string };
+                if (pollData.status === "analyzing") {
+                  updateJob(roundIndex, { stage: "analyzing" });
+                }
+              } catch {
+                // ignore transient poll error
+              }
+            }, 1400);
+
+            try {
+              const analyzeRes = await fetch(`/api/analyze/${targetRecordingId}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ provider: chosenMode }),
+              });
+              const analyzeJson = (await analyzeRes.json()) as {
+                error?: string;
+                metrics?: { wpm?: number };
+              };
+
+              if (!analyzeRes.ok) {
+                throw new Error(analyzeJson.error ?? "AI evaluation failed.");
+              }
+
+              updateJob(roundIndex, {
+                stage: "done",
+                wpm:
+                  typeof analyzeJson.metrics?.wpm === "number"
+                    ? Math.round(analyzeJson.metrics.wpm)
+                    : null,
+                error: null,
+              });
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : "Round evaluation failed.";
+              updateJob(roundIndex, { stage: "failed", error: msg });
+            } finally {
+              polling = false;
+              window.clearInterval(pollTimer);
+              // Brief breather between rounds to stay comfortably under RPM/TPM limits.
+              await new Promise((r) => window.setTimeout(r, 600));
             }
-          } catch {
-            // ignore transient poll error
-          }
-        }, 1400);
-
-        try {
-          const analyzeRes = await fetch(`/api/analyze/${recordingId}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ provider: chosenMode }),
           });
-          const analyzeJson = (await analyzeRes.json()) as {
-            error?: string;
-            metrics?: { wpm?: number };
-          };
 
-          if (!analyzeRes.ok) {
-            throw new Error(analyzeJson.error ?? "AI evaluation failed.");
-          }
-
-          updateJob(roundIndex, {
-            stage: "done",
-            wpm:
-              typeof analyzeJson.metrics?.wpm === "number"
-                ? Math.round(analyzeJson.metrics.wpm)
-                : null,
-            error: null,
-          });
-        } finally {
-          polling = false;
-          window.clearInterval(pollTimer);
-        }
+        analysisQueueRef.current = queuedTask;
+        await queuedTask;
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Round evaluation failed.";
         updateJob(roundIndex, { stage: "failed", error: msg });
@@ -1332,15 +1352,38 @@ export function RepeatTalkSessionClient({
                 configured={aiProviders}
                 compact
               />
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => router.push(`/sessions/${session.id}`)}
-              >
-                Open session anyway
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                {recordedJobs.filter((j) => j.stage === "failed").length > 1 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      const failed = recordedJobs.filter((j) => j.stage === "failed");
+                      for (const job of failed) {
+                        void runRoundUploadAndAnalyze(
+                          job.roundIndex,
+                          job.artifact,
+                          job.recordingId,
+                          providerMode,
+                        );
+                      }
+                    }}
+                    iconLeft={<RefreshCw className="h-3.5 w-3.5" />}
+                  >
+                    Retry all failed
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => router.push(`/sessions/${session.id}`)}
+                >
+                  Open session anyway
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </div>
             </div>
           )}
 

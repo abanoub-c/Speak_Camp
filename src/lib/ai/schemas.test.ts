@@ -53,6 +53,40 @@ describe("lib/ai/schemas & quota detection", () => {
     expect(isQuotaOrRateLimitError(new Error("Invalid audio mime type"))).toBe(false);
   });
 
+  it("coerces object-wrapped string arrays returned by open-weight LLMs (Groq)", () => {
+    const parsed = aiAnalysisSchema.parse({
+      sentences: [{ text: "I love traveling.", type: "simple", clauses: 1 }],
+      grammarErrors: [],
+      fillers: [],
+      repairs: [],
+      linkers: [{ word: "however" }, "because"],
+      vocabulary: { b2PlusRatio: 0.25, cefrEstimate: "B1" },
+      coherence: { score: 82, comment: { text: "Clear narrative arc." } },
+      contentIdeas: [
+        { idea: "Trip to Alexandria" },
+        { text: "Trying fresh seafood" },
+        "Meeting friendly locals",
+      ],
+      mistakes: [],
+      feedback: {
+        strengths: [{ point: "Warm delivery" }, "Good pacing"],
+        improvements: [{ description: "Reduce filler words" }],
+        tip: { text: "Pause cleanly between sentences." },
+      },
+    });
+
+    expect(parsed.contentIdeas).toEqual([
+      "Trip to Alexandria",
+      "Trying fresh seafood",
+      "Meeting friendly locals",
+    ]);
+    expect(parsed.linkers).toEqual(["however", "because"]);
+    expect(parsed.feedback.strengths).toEqual(["Warm delivery", "Good pacing"]);
+    expect(parsed.feedback.improvements).toEqual(["Reduce filler words"]);
+    expect(parsed.feedback.tip).toBe("Pause cleanly between sentences.");
+    expect(parsed.coherence.comment).toBe("Clear narrative arc.");
+  });
+
   it("extracts JSON cleanly even when wrapped in <think> blocks or prose", () => {
     const raw = `<think>Evaluating transcript carefully...</think>\nHere is the JSON:\n{"transcript":"Hello world."}\nDone!`;
     expect(parseJsonLoose(raw)).toEqual({ transcript: "Hello world." });

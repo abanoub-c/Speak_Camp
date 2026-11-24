@@ -24,86 +24,165 @@ export const MISTAKE_TYPES = [
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 
-const safeSentenceType = z
-  .string()
-  .transform((v) => {
+const PREFERRED_STRING_KEYS = [
+  "text",
+  "idea",
+  "point",
+  "word",
+  "marker",
+  "description",
+  "title",
+  "summary",
+  "content",
+  "value",
+  "item",
+  "message",
+  "tip",
+] as const;
+
+/**
+ * Extracts a clean string from either a primitive or an LLM-wrapped object
+ * (e.g. Groq returning `{ "idea": "Visited Kyoto" }` instead of `"Visited Kyoto"`).
+ */
+export function extractStringFromUnknown(val: unknown): string {
+  if (typeof val === "string") return val.trim();
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  if (val && typeof val === "object" && !Array.isArray(val)) {
+    const rec = val as Record<string, unknown>;
+    for (const key of PREFERRED_STRING_KEYS) {
+      if (typeof rec[key] === "string" && rec[key]!.trim().length > 0) {
+        return rec[key]!.trim();
+      }
+    }
+    for (const v of Object.values(rec)) {
+      if (typeof v === "string" && v.trim().length > 0) {
+        return v.trim();
+      }
+    }
+  }
+  return "";
+}
+
+/**
+ * Coerces an array of strings (or object-wrapped strings, or a single string) into `string[]`.
+ */
+export function coerceStringArray(maxItems?: number) {
+  return z.preprocess((raw) => {
+    const items = Array.isArray(raw) ? raw : raw !== undefined && raw !== null ? [raw] : [];
+    const cleaned = items
+      .map(extractStringFromUnknown)
+      .filter((s) => s.length > 0);
+    return typeof maxItems === "number" ? cleaned.slice(0, maxItems) : cleaned;
+  }, z.array(z.string()));
+}
+
+const safeString = (fallback = "") =>
+  z.preprocess((raw) => {
+    const extracted = extractStringFromUnknown(raw);
+    return extracted || fallback;
+  }, z.string());
+
+const safeSentenceType = z.preprocess(
+  (v) => extractStringFromUnknown(v) || "simple",
+  z.string().transform((v) => {
     const clean = v.trim().toLowerCase().replace(/[\s-]+/g, "_");
     if ((SENTENCE_TYPES as readonly string[]).includes(clean)) {
       return clean as (typeof SENTENCE_TYPES)[number];
     }
     return "simple";
-  });
+  }),
+);
 
-const safeRepairKind = z
-  .string()
-  .transform((v) => {
+const safeRepairKind = z.preprocess(
+  (v) => extractStringFromUnknown(v) || "reformulation",
+  z.string().transform((v) => {
     const clean = v.trim().toLowerCase().replace(/[\s-]+/g, "_");
     if ((REPAIR_KINDS as readonly string[]).includes(clean)) {
       return clean as (typeof REPAIR_KINDS)[number];
     }
     return "reformulation";
-  });
+  }),
+);
 
-const safeMistakeType = z
-  .string()
-  .transform((v) => {
+const safeMistakeType = z.preprocess(
+  (v) => extractStringFromUnknown(v) || "grammar",
+  z.string().transform((v) => {
     const clean = v.trim().toLowerCase();
     if ((MISTAKE_TYPES as readonly string[]).includes(clean)) {
       return clean as (typeof MISTAKE_TYPES)[number];
     }
     return "grammar";
-  });
+  }),
+);
 
-const safeCefr = z
-  .string()
-  .transform((v) => {
+const safeCefr = z.preprocess(
+  (v) => extractStringFromUnknown(v) || "B1",
+  z.string().transform((v) => {
     const upper = v.trim().toUpperCase();
     if ((CEFR_LEVELS as readonly string[]).includes(upper)) {
       return upper as (typeof CEFR_LEVELS)[number];
     }
     return "B1";
-  });
+  }),
+);
 
 /**
  * Zod schema validating the CAF analysis JSON output from `docs/04_METRICS.md §6`.
+ * Resilient to open-weight LLMs (Groq) that occasionally wrap array items in objects.
  */
 export const aiAnalysisSchema = z.object({
   sentences: z
-    .array(
-      z.object({
-        text: z.string().trim().min(1),
-        type: safeSentenceType,
-        clauses: z.coerce.number().int().min(1).max(20).catch(1),
-      }),
+    .preprocess(
+      (raw) => (Array.isArray(raw) ? raw : []),
+      z.array(
+        z.object({
+          text: safeString(""),
+          type: safeSentenceType,
+          clauses: z.coerce.number().int().min(1).max(20).catch(1),
+        }),
+      ),
     )
+    .transform((arr) => arr.filter((s) => s.text.length > 0))
     .default([]),
   grammarErrors: z
-    .array(
-      z.object({
-        original: z.string().trim().min(1),
-        correction: z.string().trim().min(1),
-        category: z.string().trim().min(1).default("grammar"),
-        explanation: z.string().trim().min(1).default("Grammar correction."),
-      }),
+    .preprocess(
+      (raw) => (Array.isArray(raw) ? raw : []),
+      z.array(
+        z.object({
+          original: safeString(""),
+          correction: safeString(""),
+          category: safeString("grammar"),
+          explanation: safeString("Grammar correction."),
+        }),
+      ),
     )
+    .transform((arr) => arr.filter((e) => e.original.length > 0 && e.correction.length > 0))
     .default([]),
   fillers: z
-    .array(
-      z.object({
-        word: z.string().trim().min(1),
-        index: z.coerce.number().int().min(0).catch(0),
-      }),
+    .preprocess(
+      (raw) => (Array.isArray(raw) ? raw : []),
+      z.array(
+        z.object({
+          word: safeString(""),
+          index: z.coerce.number().int().min(0).catch(0),
+        }),
+      ),
     )
+    .transform((arr) => arr.filter((f) => f.word.length > 0))
     .default([]),
   repairs: z
-    .array(
-      z.object({
-        text: z.string().trim().min(1),
-        kind: safeRepairKind,
-      }),
+    .preprocess(
+      (raw) => (Array.isArray(raw) ? raw : []),
+      z.array(
+        z.object({
+          text: safeString(""),
+          kind: safeRepairKind,
+        }),
+      ),
     )
+    .transform((arr) => arr.filter((r) => r.text.length > 0))
     .default([]),
-  linkers: z.array(z.string().trim().min(1)).default([]),
+  linkers: coerceStringArray().default([]),
   vocabulary: z
     .object({
       b2PlusRatio: z.coerce
@@ -112,6 +191,7 @@ export const aiAnalysisSchema = z.object({
         .transform((v) => (v > 1 ? clamp(v / 100, 0, 1) : clamp(v, 0, 1))),
       cefrEstimate: safeCefr.catch("B1"),
     })
+    .catch({ b2PlusRatio: 0, cefrEstimate: "B1" })
     .default({ b2PlusRatio: 0, cefrEstimate: "B1" }),
   coherence: z
     .object({
@@ -119,31 +199,35 @@ export const aiAnalysisSchema = z.object({
         .number()
         .catch(70)
         .transform((v) => clamp(Math.round(v), 0, 100)),
-      comment: z.string().trim().default(""),
+      comment: safeString(""),
     })
+    .catch({ score: 70, comment: "" })
     .default({ score: 70, comment: "" }),
-  contentIdeas: z.array(z.string().trim().min(1)).default([]),
+  contentIdeas: coerceStringArray().default([]),
   mistakes: z
-    .array(
-      z.object({
-        type: safeMistakeType,
-        key: z
-          .string()
-          .trim()
-          .min(1)
-          .transform((v) => v.toLowerCase().replace(/\s+/g, "_")),
-        title: z.string().trim().min(1),
-        original: z.string().trim().default(""),
-        correction: z.string().trim().default(""),
-      }),
+    .preprocess(
+      (raw) => (Array.isArray(raw) ? raw : []),
+      z.array(
+        z.object({
+          type: safeMistakeType,
+          key: safeString("grammar:general").transform((v) =>
+            v.toLowerCase().replace(/\s+/g, "_"),
+          ),
+          title: safeString(""),
+          original: safeString(""),
+          correction: safeString(""),
+        }),
+      ),
     )
+    .transform((arr) => arr.filter((m) => m.title.length > 0))
     .default([]),
   feedback: z
     .object({
-      strengths: z.array(z.string().trim().min(1)).max(5).default([]),
-      improvements: z.array(z.string().trim().min(1)).max(5).default([]),
-      tip: z.string().trim().default(""),
+      strengths: coerceStringArray(5).default([]),
+      improvements: coerceStringArray(5).default([]),
+      tip: safeString(""),
     })
+    .catch({ strengths: [], improvements: [], tip: "" })
     .default({ strengths: [], improvements: [], tip: "" }),
 });
 

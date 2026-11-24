@@ -9,13 +9,15 @@ import {
   getConfiguredAiProviders,
   isQuotaOrRateLimitError,
 } from "../models";
-import { parseJsonLoose } from "../schemas";
+import { coerceStringArray, extractStringFromUnknown, parseJsonLoose } from "../schemas";
 
 const contentRetentionResponseSchema = z.object({
   retentionScore: z.coerce.number().min(0).max(100),
-  retainedIdeas: z.array(z.string().trim().min(1)).max(20).default([]),
-  droppedIdeas: z.array(z.string().trim().min(1)).max(20).default([]),
-  summary: z.string().trim().max(400).default(""),
+  retainedIdeas: coerceStringArray(20).default([]),
+  droppedIdeas: coerceStringArray(20).default([]),
+  summary: z
+    .preprocess((v) => extractStringFromUnknown(v).slice(0, 400), z.string())
+    .default(""),
 });
 
 const GEMINI_RETENTION_SCHEMA: Schema = {

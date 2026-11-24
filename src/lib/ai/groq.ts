@@ -82,6 +82,7 @@ export async function transcribeWithGroq(
 
   const candidates = Array.from(new Set([GROQ_MODELS.stt, ...GROQ_MODELS.sttFallbacks]));
   let lastError: Error | null = null;
+  let lastQuotaError: AiQuotaError | null = null;
 
   for (const model of candidates) {
     const form = new FormData();
@@ -105,11 +106,13 @@ export async function transcribeWithGroq(
 
     if (response.status === 429 || response.status === 503) {
       const bodyText = await response.text().catch(() => "");
-      throw new AiQuotaError(
+      lastQuotaError = new AiQuotaError(
         "groq",
         `Groq STT rate limit or quota exceeded (${response.status}): ${bodyText.slice(0, 200)}`,
         response.status,
       );
+      // Try next Whisper model (each Groq model has its own rate-limit bucket).
+      continue;
     }
 
     if (response.status === 404) {
@@ -146,6 +149,7 @@ export async function transcribeWithGroq(
     };
   }
 
+  if (lastQuotaError) throw lastQuotaError;
   throw lastError ?? new Error("No Groq Whisper STT model was available on this account.");
 }
 
@@ -230,6 +234,7 @@ export async function generateJsonWithGroq(
       : preferredOrder;
 
   let lastError: Error | null = null;
+  let lastQuotaError: AiQuotaError | null = null;
 
   for (const model of candidates) {
     let res = await callGroqChatOnce(apiKey, model, systemPrompt, userPrompt, true);
@@ -240,11 +245,13 @@ export async function generateJsonWithGroq(
     }
 
     if (res.status === 429 || res.status === 503) {
-      throw new AiQuotaError(
+      lastQuotaError = new AiQuotaError(
         "groq",
         `Groq LLM rate limit or quota exceeded (${res.status}): ${res.bodyText.slice(0, 200)}`,
         res.status,
       );
+      // Try next Groq model — each model has its own independent TPM/RPM/TPD quota bucket.
+      continue;
     }
 
     if (
@@ -268,6 +275,7 @@ export async function generateJsonWithGroq(
     return { text: content, model };
   }
 
+  if (lastQuotaError) throw lastQuotaError;
   throw (
     lastError ??
     new Error(
