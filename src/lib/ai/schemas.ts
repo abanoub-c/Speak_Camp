@@ -335,11 +335,22 @@ export const GEMINI_STT_RESPONSE_SCHEMA: Schema = {
 };
 
 /**
- * Safely strips Markdown JSON fences if an LLM wraps JSON in ```json ... ```.
+ * Safely strips `<think>...</think>` reasoning blocks, Markdown JSON fences,
+ * and surrounding text before parsing JSON from an LLM response.
  */
 export function parseJsonLoose(rawText: string): unknown {
-  const trimmed = rawText.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  const candidate = fenced ? fenced[1]!.trim() : trimmed;
-  return JSON.parse(candidate);
+  const withoutThink = rawText.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const fenced = withoutThink.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  const candidate = fenced ? fenced[1]!.trim() : withoutThink;
+
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const firstBrace = candidate.indexOf("{");
+    const lastBrace = candidate.lastIndexOf("}");
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      return JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
+    }
+    throw new Error("Could not locate valid JSON object in AI response.");
+  }
 }

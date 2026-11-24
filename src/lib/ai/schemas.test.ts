@@ -52,4 +52,9 @@ describe("lib/ai/schemas & quota detection", () => {
     );
     expect(isQuotaOrRateLimitError(new Error("Invalid audio mime type"))).toBe(false);
   });
+
+  it("extracts JSON cleanly even when wrapped in <think> blocks or prose", () => {
+    const raw = `<think>Evaluating transcript carefully...</think>\nHere is the JSON:\n{"transcript":"Hello world."}\nDone!`;
+    expect(parseJsonLoose(raw)).toEqual({ transcript: "Hello world." });
+  });
 });

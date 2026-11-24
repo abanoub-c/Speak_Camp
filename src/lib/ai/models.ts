@@ -13,7 +13,17 @@ export const GEMINI_MODELS = {
 
 export const GROQ_MODELS = {
   stt: process.env.GROQ_STT_MODEL?.trim() || "whisper-large-v3-turbo",
+  sttFallbacks: ["whisper-large-v3-turbo", "whisper-large-v3"] as const,
   analysis: process.env.GROQ_ANALYSIS_MODEL?.trim() || "llama-3.3-70b-versatile",
+  analysisFallbacks: [
+    "llama-3.3-70b-versatile",
+    "openai/gpt-oss-120b",
+    "meta-llama/llama-4-maverick-17b-128e-instruct",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "qwen/qwen3-32b",
+    "openai/gpt-oss-20b",
+    "llama-3.1-8b-instant",
+  ] as const,
 } as const;
 
 export const DEEPGRAM_MODELS = {
