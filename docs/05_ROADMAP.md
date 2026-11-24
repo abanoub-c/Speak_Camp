@@ -66,13 +66,13 @@
 - **Demo:** full 4/3/2 session about "Travel", results, then retest.
 
 ## Phase 6 — Shadowing
-- [ ] Migration: videos, ai_clips, ai_usage; `ai-audio` bucket
-- [ ] Library page: CEFR tabs A1–C2, category filter, search, practiced checkmarks
-- [ ] "Add video" form (YouTube URL → oEmbed metadata, level, category, accent, transcript paste). **Never invent video IDs.**
-- [ ] `YouTubePlayer` (IFrame API): speed, A-B loop, sentence repeat, transcript sync
-- [ ] `ShadowTimer` (sticky, autosave every 15 s, counts toward camp daily minutes)
-- [ ] Optional mic recording while shadowing → shadowing metrics (accuracy, completeness, pace match)
-- [ ] AI 1-minute voice: topic + level + voice → script → TTS → player with highlighted transcript; daily quota
+- [x] Migration: videos, ai_clips, ai_usage; `ai-audio` bucket
+- [x] Library page: CEFR tabs A1–C2, category filter, search, practiced checkmarks
+- [x] "Add video" form (YouTube URL → oEmbed metadata, level, category, accent, transcript paste). **Never invent video IDs.**
+- [x] `YouTubePlayer` (IFrame API): speed, A-B loop, sentence repeat, transcript sync
+- [x] `ShadowTimer` (sticky, autosave every 15 s, counts toward camp daily minutes)
+- [x] Optional mic recording while shadowing → shadowing metrics (accuracy, completeness, pace match)
+- [x] AI 1-minute voice: topic + level + voice → script → TTS → player with highlighted transcript; daily quota
 - **Demo:** shadow a video for 10 minutes with the timer; generate an AI B1 clip about "Job interviews" and shadow it.
 
 ## Phase 7 — Progress page

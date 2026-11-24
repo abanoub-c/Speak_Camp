@@ -1,0 +1,105 @@
+import type { CefrLevel, ShadowingAccent } from "@/types/domain";
+
+/**
+ * Target ~1-minute script word budgets by CEFR level (`docs/03_ARCHITECTURE.md §5.2`).
+ */
+export const SHADOWING_CEFR_WORD_BUDGETS: Record<CefrLevel, number> = {
+  A1: 90,
+  A2: 105,
+  B1: 125,
+  B2: 140,
+  C1: 150,
+  C2: 160,
+};
+
+/** Free AI 1-minute TTS generations per local day (`docs/01_PRD.md §3.6`). */
+export const AI_TTS_DAILY_FREE_QUOTA = 3;
+
+export const SHADOWING_PLAYBACK_RATES = [0.5, 0.75, 0.85, 1, 1.15, 1.25] as const;
+
+export const SHADOWING_ACCENT_META: Record<
+  ShadowingAccent,
+  { label: string; shortLabel: string; styleHint: string }
+> = {
+  US: { label: "American (US)", shortLabel: "US", styleHint: "General American English" },
+  UK: { label: "British (UK)", shortLabel: "UK", styleHint: "Modern Southern British English" },
+  AU: { label: "Australian (AU)", shortLabel: "AU", styleHint: "General Australian English" },
+  CA: { label: "Canadian (CA)", shortLabel: "CA", styleHint: "Standard Canadian English" },
+  IN: { label: "Indian (IN)", shortLabel: "IN", styleHint: "Educated Indian English" },
+  IE: { label: "Irish (IE)", shortLabel: "IE", styleHint: "Standard Irish English" },
+  Other: { label: "International", shortLabel: "Intl", styleHint: "Clear international English" },
+};
+
+export interface AiVoiceOption {
+  id: string;
+  label: string;
+  tone: string;
+  description: string;
+}
+
+/**
+ * Curated Gemini TTS prebuilt voices (`gemini-2.5-flash-preview-tts`).
+ */
+export const AI_VOICE_CATALOG: readonly AiVoiceOption[] = [
+  {
+    id: "Kore",
+    label: "Kore",
+    tone: "Firm & clear",
+    description: "Crisp articulation, great for presentations and business shadowing.",
+  },
+  {
+    id: "Puck",
+    label: "Puck",
+    tone: "Upbeat & conversational",
+    description: "Natural everyday rhythm for casual dialogues and travel.",
+  },
+  {
+    id: "Zephyr",
+    label: "Zephyr",
+    tone: "Bright & smooth",
+    description: "Warm, steady cadence that is easy to shadow sentence by sentence.",
+  },
+  {
+    id: "Aoede",
+    label: "Aoede",
+    tone: "Breezy & expressive",
+    description: "Expressive intonation ideal for storytelling and prosody drills.",
+  },
+  {
+    id: "Charon",
+    label: "Charon",
+    tone: "Calm & informative",
+    description: "Measured documentary-style delivery for news and technical topics.",
+  },
+  {
+    id: "Fenrir",
+    label: "Fenrir",
+    tone: "Energetic & bold",
+    description: "Dynamic emphasis for persuasive talks and confident delivery.",
+  },
+] as const;
+
+export const AI_SPEED_OPTIONS = [
+  { value: 0.85, label: "Slow (0.85×)", promptHint: "at a calm, learner-friendly, slightly slower pace with clear pauses between phrases" },
+  { value: 1.0, label: "Natural (1.0×)", promptHint: "at a natural, clear conversational pace" },
+  { value: 1.15, label: "Brisk (1.15×)", promptHint: "at an energetic, brisk fluent pace" },
+] as const;
+
+export const AI_TOPIC_PRESETS = [
+  { topic: "Job interviews: introducing yourself with confidence", category: "Business" },
+  { topic: "Ordering coffee and making small talk at a local café", category: "Daily life" },
+  { topic: "Handling a flight delay calmly at the airport", category: "Travel" },
+  { topic: "Explaining a complex project clearly to teammates", category: "Business" },
+  { topic: "How AI tools are changing everyday work habits", category: "Tech" },
+  { topic: "A funny travel misunderstanding that became a great story", category: "Storytelling" },
+  { topic: "My evening wind-down routine for better sleep", category: "Daily life" },
+  { topic: "Recommending a favorite movie without spoiling the ending", category: "Movies/TV" },
+] as const;
+
+export const SHADOWING_DIFFICULTY_OPTIONS = [
+  { value: 1, label: "Very easy" },
+  { value: 2, label: "Easy" },
+  { value: 3, label: "Just right" },
+  { value: 4, label: "Challenging" },
+  { value: 5, label: "Very hard" },
+] as const;

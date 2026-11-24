@@ -23,6 +23,8 @@ export const uploadMetadataSchema = z.object({
   sessionId: z.string().uuid().optional().nullable(),
   campId: z.string().uuid().optional().nullable(),
   categoryId: z.string().uuid().optional().nullable(),
+  videoId: z.string().uuid().optional().nullable(),
+  aiClipId: z.string().uuid().optional().nullable(),
   retestOfSessionId: z.string().uuid().optional().nullable(),
   pattern: z.array(z.number().min(0.5).max(15)).min(1).max(6).optional().nullable(),
   exerciseType: z.enum(SESSION_EXERCISE_TYPES).default("free_talk"),

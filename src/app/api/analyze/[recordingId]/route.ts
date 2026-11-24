@@ -131,6 +131,7 @@ export async function POST(request: Request, context: RouteContext) {
       status: "done",
       transcript: result.transcript,
       metrics: result.metrics,
+      shadowing: result.analysis.shadowing ?? null,
       meta: result.analysis.meta,
     });
   } catch (err) {

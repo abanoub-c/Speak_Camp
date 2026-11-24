@@ -1,10 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { joinTranscriptCues } from "@/features/shadowing/lib/youtube";
 import { getDefaultAiProviderMode } from "@/lib/ai/models";
 import { analyzeTranscriptWithFallback } from "@/lib/ai/providers/analysis";
 import { assessPronunciationWithFallback } from "@/lib/ai/providers/pronunciation";
 import { transcribeWithFallback } from "@/lib/ai/providers/stt";
 import {
+  calculateShadowingAlignment,
   computeRecordingMetrics,
+  countSpokenWords,
   toMetricResultEntries,
   type ComputedRecordingMetrics,
 } from "@/lib/metrics";
@@ -15,7 +18,9 @@ import {
   type AiProviderMode,
   type PauseSegment,
   type SessionExerciseType,
+  type ShadowingEvaluationSummary,
   type StoredRecordingAnalysis,
+  type TranscriptCue,
 } from "@/types/domain";
 import {
   markEvaluationFailed,
@@ -115,6 +120,44 @@ export async function runEvaluationPipeline(
     const stt = await transcribeWithFallback(audioBuffer, recording.mime_type, mode);
     await persistTranscription(supabase, recording.id, stt.text, stt.words);
 
+    // Load reference transcript for shadowing sessions when linked to an AI clip or video
+    let referenceText: string | undefined;
+    let referenceDurationSec = 0;
+    let referenceSource: "video" | "ai_clip" | null = null;
+
+    if (session.exercise_type === "shadowing") {
+      if (session.ai_clip_id) {
+        const { data: clip } = await supabase
+          .from("ai_clips")
+          .select("script, duration_seconds")
+          .eq("id", session.ai_clip_id)
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (clip?.script?.trim()) {
+          referenceText = clip.script.trim();
+          referenceDurationSec = Number(clip.duration_seconds) || 0;
+          referenceSource = "ai_clip";
+        }
+      } else if (session.video_id) {
+        const { data: video } = await supabase
+          .from("videos")
+          .select("transcript, duration_seconds")
+          .eq("id", session.video_id)
+          .maybeSingle();
+        if (video && Array.isArray(video.transcript) && video.transcript.length > 0) {
+          const cues = video.transcript as unknown as TranscriptCue[];
+          const joined = joinTranscriptCues(cues);
+          if (joined.trim()) {
+            referenceText = joined.trim();
+            const lastCueEnd = cues[cues.length - 1]?.end ?? 0;
+            referenceDurationSec =
+              Number(video.duration_seconds) > 0 ? Number(video.duration_seconds) : lastCueEnd;
+            referenceSource = "video";
+          }
+        }
+      }
+    }
+
     // Stage 2: Analyzing (LLM CAF analysis + Pronunciation in parallel)
     await updateEvaluationStage(supabase, recording.id, session.id, "analyzing");
 
@@ -133,6 +176,7 @@ export async function runEvaluationPipeline(
           audio: audioBuffer,
           mimeType: recording.mime_type,
           transcript: stt.text,
+          referenceText,
           words: stt.words,
           whisperSegments: stt.segments,
         },
@@ -140,7 +184,7 @@ export async function runEvaluationPipeline(
       ),
     ]);
 
-    // Stage 3: Pure CAF + extended metrics computation
+    // Stage 3: Pure CAF + extended metrics computation (+ shadowing alignment when reference exists)
     const durationSec = Math.max(0.1, Number(recording.duration_seconds) || 0.1);
     const metrics = computeRecordingMetrics({
       transcript: stt.text,
@@ -153,9 +197,44 @@ export async function runEvaluationPipeline(
       userFillerWords: fillerWords,
     });
 
+    const metricEntries = toMetricResultEntries(metrics);
+    let shadowingSummary: ShadowingEvaluationSummary | undefined;
+
+    if (session.exercise_type === "shadowing" && referenceText && referenceSource) {
+      const refWordCount = countSpokenWords(referenceText);
+      const refWpm =
+        referenceDurationSec > 2 && refWordCount > 0
+          ? Math.round((refWordCount / (referenceDurationSec / 60)) * 10) / 10
+          : null;
+
+      const alignment = calculateShadowingAlignment(
+        referenceText,
+        stt.text,
+        refWpm && refWpm > 0 ? { userWpm: metrics.wpm, refWpm } : undefined,
+      );
+
+      shadowingSummary = {
+        ...alignment,
+        referenceWpm: refWpm,
+        referenceSource,
+      };
+
+      metricEntries.push(
+        { metric_key: "shadow_accuracy", value: alignment.shadowAccuracy },
+        { metric_key: "shadow_completeness", value: alignment.shadowCompleteness },
+      );
+      if (alignment.shadowPaceMatch !== null) {
+        metricEntries.push({
+          metric_key: "shadow_pace_match",
+          value: alignment.shadowPaceMatch,
+        });
+      }
+    }
+
     const storedAnalysis: StoredRecordingAnalysis = {
       ai: analysisExec.analysis,
       pronunciation,
+      ...(shadowingSummary ? { shadowing: shadowingSummary } : {}),
       meta: {
         sttProvider: stt.provider,
         analysisProvider: analysisExec.provider,
@@ -178,7 +257,7 @@ export async function runEvaluationPipeline(
       exerciseType: session.exercise_type as SessionExerciseType,
       durationSeconds: durationSec,
       analysis: storedAnalysis,
-      metricEntries: toMetricResultEntries(metrics),
+      metricEntries,
       wasAlreadyDone,
     });
 

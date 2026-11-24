@@ -103,6 +103,12 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
   } = bundle;
 
   const isRepeatTalk = session.exercise_type === "repeat_talk";
+  const isShadowing = session.exercise_type === "shadowing";
+  const shadowingBackHref = session.video_id
+    ? `/shadowing/video/${session.video_id}`
+    : session.ai_clip_id
+      ? `/shadowing/ai?clip=${session.ai_clip_id}`
+      : "/shadowing";
   const [activeRoundIdx, setActiveRoundIdx] = React.useState(
     isRepeatTalk && recordings.length > 1 ? recordings.length - 1 : 0,
   );
@@ -430,19 +436,36 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
       {/* Top breadcrumb & actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          href={isRepeatTalk && category ? `/repeat-talk/${category.id}` : isRepeatTalk ? "/repeat-talk" : "/today"}
+          href={
+            isShadowing
+              ? shadowingBackHref
+              : isRepeatTalk && category
+                ? `/repeat-talk/${category.id}`
+                : isRepeatTalk
+                  ? "/repeat-talk"
+                  : "/today"
+          }
           className="inline-flex items-center gap-1.5 text-[13px] font-medium text-text-muted transition-colors hover:text-text"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          {isRepeatTalk && category
-            ? `Back to ${category.name}`
-            : isRepeatTalk
-              ? "Back to Repeat Talk"
-              : "Back to Today"}
+          {isShadowing
+            ? "Back to Shadowing"
+            : isRepeatTalk && category
+              ? `Back to ${category.name}`
+              : isRepeatTalk
+                ? "Back to Repeat Talk"
+                : "Back to Today"}
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isRepeatTalk ? (
+          {isShadowing ? (
+            <Button asChild variant="secondary" size="sm">
+              <Link href={shadowingBackHref} className="inline-flex items-center gap-1.5">
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Shadow again
+              </Link>
+            </Button>
+          ) : isRepeatTalk ? (
             <Button
               type="button"
               variant="secondary"
@@ -707,6 +730,83 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
             metrics: retestBaseline.metrics,
           }}
         />
+      )}
+
+      {/* Shadowing summary & alignment metrics */}
+      {isShadowing && (
+        <Card className="space-y-4 p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[17px] font-semibold text-text">Shadowing Summary</h2>
+              <p className="text-[13px] text-text-muted">
+                Active shadowing time, repetition loops, and transcript alignment accuracy.
+              </p>
+            </div>
+            {session.difficulty !== null && (
+              <Badge variant="info">Difficulty: {session.difficulty} / 5</Badge>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="rounded-[var(--radius-md)] border border-border bg-bg-subtle p-3.5">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-text-faint">
+                Shadowing time
+              </p>
+              <p className="font-num mt-1 text-[24px] font-bold text-text">
+                {formatDurationBadge(session.duration_seconds)}
+              </p>
+            </div>
+            <div className="rounded-[var(--radius-md)] border border-border bg-bg-subtle p-3.5">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-text-faint">
+                Loops / reps
+              </p>
+              <p className="font-num mt-1 text-[24px] font-bold text-text">
+                {sessionMetricsMap.get("shadow_reps") ?? 0}
+              </p>
+            </div>
+            {analysis?.shadowing && (
+              <>
+                <div className="rounded-[var(--radius-md)] border border-border bg-bg-subtle p-3.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-text-faint">
+                    Word accuracy
+                  </p>
+                  <p className="font-num mt-1 text-[24px] font-bold text-accent">
+                    {analysis.shadowing.shadowAccuracy}%
+                  </p>
+                  <p className="text-[11px] text-text-muted">
+                    {analysis.shadowing.matches} / {analysis.shadowing.referenceWordCount} matched
+                  </p>
+                </div>
+                <div className="rounded-[var(--radius-md)] border border-border bg-bg-subtle p-3.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-text-faint">
+                    Completeness
+                  </p>
+                  <p className="font-num mt-1 text-[24px] font-bold text-info">
+                    {analysis.shadowing.shadowCompleteness}%
+                  </p>
+                  <p className="text-[11px] text-text-muted">
+                    {analysis.shadowing.deletions} skipped · {analysis.shadowing.substitutions} sub
+                  </p>
+                </div>
+                <div className="rounded-[var(--radius-md)] border border-border bg-bg-subtle p-3.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-text-faint">
+                    Pace match
+                  </p>
+                  <p className="font-num mt-1 text-[24px] font-bold text-primary">
+                    {analysis.shadowing.shadowPaceMatch !== null
+                      ? `${analysis.shadowing.shadowPaceMatch}%`
+                      : "—"}
+                  </p>
+                  {analysis.shadowing.referenceWpm !== null && (
+                    <p className="text-[11px] text-text-muted">
+                      Model: {analysis.shadowing.referenceWpm} WPM
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </Card>
       )}
 
       {/* Signed-URL audio playback */}

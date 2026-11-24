@@ -118,15 +118,20 @@ export async function persistCompletedEvaluation(
       .eq("session_id", input.sessionId),
     supabase
       .from("practice_sessions")
-      .select("status, exercise_type, pattern")
+      .select("status, exercise_type, pattern, duration_seconds")
       .eq("id", input.sessionId)
       .maybeSingle(),
   ]);
 
-  const totalDuration = Math.round(
+  const recordingDurationSum = Math.round(
     (siblingRecordings ?? []).reduce((sum, r) => sum + Number(r.duration_seconds || 0), 0) ||
       input.durationSeconds,
   );
+  // Preserve longer active ShadowTimer duration if a short optional mic clip was recorded mid-session.
+  const totalDuration =
+    parentSession?.exercise_type === "shadowing"
+      ? Math.max(parentSession.duration_seconds ?? 0, recordingDurationSum)
+      : recordingDurationSum;
   const expectedRounds =
     parentSession?.exercise_type === "repeat_talk" &&
     Array.isArray(parentSession.pattern) &&

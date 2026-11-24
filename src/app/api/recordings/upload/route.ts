@@ -118,6 +118,8 @@ export async function POST(request: Request) {
         user_id: user.id,
         camp_id: meta.campId ?? null,
         category_id: meta.categoryId ?? null,
+        video_id: meta.videoId ?? null,
+        ai_clip_id: meta.aiClipId ?? null,
         retest_of_session_id: meta.retestOfSessionId ?? null,
         pattern: meta.pattern ?? null,
         exercise_type: meta.exerciseType,

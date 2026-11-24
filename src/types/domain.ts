@@ -455,10 +455,24 @@ export interface AiAnalysisPayload {
   feedback: AiFeedbackSummary;
 }
 
+export interface ShadowingEvaluationSummary {
+  shadowAccuracy: number;
+  shadowCompleteness: number;
+  shadowPaceMatch: number | null;
+  substitutions: number;
+  deletions: number;
+  insertions: number;
+  matches: number;
+  referenceWordCount: number;
+  referenceWpm: number | null;
+  referenceSource: "video" | "ai_clip";
+}
+
 export interface StoredRecordingAnalysis {
   ai: AiAnalysisPayload;
   pronunciation: PronunciationResult;
   contentRetention?: ContentRetentionDetail;
+  shadowing?: ShadowingEvaluationSummary;
   meta: {
     sttProvider: string;
     analysisProvider: string;
@@ -558,3 +572,54 @@ export interface MetricResultRecord {
   exercise_type: SessionExerciseType;
   created_at: string;
 }
+
+export const SHADOWING_ACCENTS = ["US", "UK", "AU", "CA", "IN", "IE", "Other"] as const;
+export type ShadowingAccent = (typeof SHADOWING_ACCENTS)[number];
+
+export interface TranscriptCue {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface VideoRecord {
+  id: string;
+  user_id: string | null;
+  youtube_id: string;
+  title: string;
+  channel: string;
+  thumbnail_url: string;
+  duration_seconds: number;
+  cefr_level: CefrLevel;
+  category: string;
+  accent: ShadowingAccent;
+  transcript: TranscriptCue[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AiClipWordTiming {
+  w: string;
+  start: number;
+  end: number;
+  sentenceIndex: number;
+}
+
+export interface AiClipRecord {
+  id: string;
+  user_id: string;
+  topic: string;
+  cefr_level: CefrLevel;
+  accent: ShadowingAccent;
+  voice: string;
+  speed: number;
+  script: string;
+  audio_path: string;
+  duration_seconds: number;
+  word_timings: AiClipWordTiming[];
+  created_at: string;
+  updated_at: string;
+  signed_audio_url?: string | null;
+}
+
+export type AiUsageKind = "tts" | "deep_report";

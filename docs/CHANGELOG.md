@@ -39,3 +39,10 @@ All notable changes are recorded here by the agent (one line per completed roadm
 - feat(repeat-talk): build full-focus `/repeat-talk/session/[sessionId]` mode with topic setup, prep timer + scratchpad, live waveform/VAD, Web Speech API live captions preview, break screens, and background round evaluation
 - feat(repeat-talk): upgrade `/sessions/[sessionId]` with `<ResultsTable>`, RT fluency gains, content retention breakdown, and `<RetestComparisonCard>`
 - feat(repeat-talk): build `/repeat-talk/[categoryId]` category page with inline round audio playback, 3-per-row trend charts, **Retest myself** side-by-side comparison, and camp DayGrid/ProgressRing task completion linking
+- feat(db): add `0006_shadowing.sql` migration for `videos`, `ai_clips`, `ai_usage`, RLS policies, covering FK indexes, and private `ai-audio` storage bucket (zero invented YouTube IDs)
+- feat(shadowing): add PCM→WAV encoder (`lib/audio/wav.ts`), YouTube URL/SRT/VTT/transcript parser (`youtube.ts`), proportional AI clip word-timing builder (`word-timings.ts`), and Zod schemas (+ unit tests)
+- feat(shadowing): build `/shadowing` library with CEFR A1–C2 tabs, category/search/practiced filters, `<VideoCard>`, camp task progress strip, and oEmbed-powered **Add Video** dialog
+- feat(shadowing): build sticky `<ShadowTimer>` + Zustand `shadow-timer-store`, 15-second autosave + `sendBeacon` leave protection (`/api/shadowing/autosave`), and Comfort/Difficulty finish dialog
+- feat(shadowing): build official IFrame API `<YouTubePlayer>` (speed `0.5×–1.25×`, A–B loop, line repeat) and `/shadowing/video/[videoId]` synced transcript player page
+- feat(shadowing): wire optional mic recording (`<ShadowingRecorderPanel>`) into `/api/recordings/upload`, server alignment evaluation (`shadow_accuracy`, `shadow_completeness`, `shadow_pace_match`), and `/sessions/[sessionId]` Shadowing Summary
+- feat(shadowing): build AI 1-minute voice studio (`/shadowing/ai`), `/api/ai/script`, `/api/ai/tts` (Gemini TTS + WAV + private `ai-audio` + 3/day quota), and word-highlighted `<AiClipPlayer>`

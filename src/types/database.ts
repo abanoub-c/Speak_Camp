@@ -14,6 +14,84 @@ export type Database = {
   };
   public: {
     Tables: {
+      ai_clips: {
+        Row: {
+          accent: string;
+          audio_path: string;
+          cefr_level: string;
+          created_at: string;
+          duration_seconds: number;
+          id: string;
+          script: string;
+          speed: number;
+          topic: string;
+          updated_at: string;
+          user_id: string;
+          voice: string;
+          word_timings: Json;
+        };
+        Insert: {
+          accent?: string;
+          audio_path: string;
+          cefr_level?: string;
+          created_at?: string;
+          duration_seconds?: number;
+          id?: string;
+          script: string;
+          speed?: number;
+          topic: string;
+          updated_at?: string;
+          user_id: string;
+          voice?: string;
+          word_timings?: Json;
+        };
+        Update: {
+          accent?: string;
+          audio_path?: string;
+          cefr_level?: string;
+          created_at?: string;
+          duration_seconds?: number;
+          id?: string;
+          script?: string;
+          speed?: number;
+          topic?: string;
+          updated_at?: string;
+          user_id?: string;
+          voice?: string;
+          word_timings?: Json;
+        };
+        Relationships: [];
+      };
+      ai_usage: {
+        Row: {
+          count: number;
+          created_at: string;
+          id: string;
+          kind: string;
+          local_date: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          count?: number;
+          created_at?: string;
+          id?: string;
+          kind: string;
+          local_date: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          count?: number;
+          created_at?: string;
+          id?: string;
+          kind?: string;
+          local_date?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       camp_exercises: {
         Row: {
           camp_id: string;
@@ -325,6 +403,13 @@ export type Database = {
         };
         Relationships: [
           {
+            foreignKeyName: "practice_sessions_ai_clip_id_fkey";
+            columns: ["ai_clip_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_clips";
+            referencedColumns: ["id"];
+          },
+          {
             foreignKeyName: "practice_sessions_camp_id_fkey";
             columns: ["camp_id"];
             isOneToOne: false;
@@ -343,6 +428,13 @@ export type Database = {
             columns: ["retest_of_session_id"];
             isOneToOne: false;
             referencedRelation: "practice_sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "practice_sessions_video_id_fkey";
+            columns: ["video_id"];
+            isOneToOne: false;
+            referencedRelation: "videos";
             referencedColumns: ["id"];
           },
         ];
@@ -573,6 +665,54 @@ export type Database = {
           total_sessions?: number;
           updated_at?: string;
           user_id?: string;
+        };
+        Relationships: [];
+      };
+      videos: {
+        Row: {
+          accent: string;
+          category: string;
+          cefr_level: string;
+          channel: string;
+          created_at: string;
+          duration_seconds: number;
+          id: string;
+          thumbnail_url: string;
+          title: string;
+          transcript: Json;
+          updated_at: string;
+          user_id: string | null;
+          youtube_id: string;
+        };
+        Insert: {
+          accent?: string;
+          category?: string;
+          cefr_level?: string;
+          channel?: string;
+          created_at?: string;
+          duration_seconds?: number;
+          id?: string;
+          thumbnail_url?: string;
+          title: string;
+          transcript?: Json;
+          updated_at?: string;
+          user_id?: string | null;
+          youtube_id: string;
+        };
+        Update: {
+          accent?: string;
+          category?: string;
+          cefr_level?: string;
+          channel?: string;
+          created_at?: string;
+          duration_seconds?: number;
+          id?: string;
+          thumbnail_url?: string;
+          title?: string;
+          transcript?: Json;
+          updated_at?: string;
+          user_id?: string | null;
+          youtube_id?: string;
         };
         Relationships: [];
       };
