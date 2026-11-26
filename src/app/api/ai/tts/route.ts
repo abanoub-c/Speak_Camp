@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { consumeShopAiCredit } from "@/features/gamification/engine";
+import { getUserEquippedAndCredits } from "@/features/gamification/queries";
 import {
   AI_SPEED_OPTIONS,
   AI_TTS_DAILY_FREE_QUOTA,
@@ -82,13 +83,14 @@ export async function POST(request: Request) {
   }
 
   const currentCount = usageRow?.count ?? 0;
+  const requiresShopCredit = currentCount >= AI_TTS_DAILY_FREE_QUOTA;
   let usedShopCredit = false;
   let remainingShopCredits: number | null = null;
 
-  if (currentCount >= AI_TTS_DAILY_FREE_QUOTA) {
-    // Check if the user owns extra AI Voice Credits from the Shop (Phase 8).
-    const creditRes = await consumeShopAiCredit(user.id, "ai-voice-credits-5");
-    if (!creditRes.consumed) {
+  if (requiresShopCredit) {
+    // Verify the user owns extra AI Voice Credits from the Shop before calling Gemini TTS.
+    const equipped = await getUserEquippedAndCredits(user.id);
+    if (equipped.aiVoiceCredits <= 0) {
       return NextResponse.json(
         {
           error: `You've used all ${AI_TTS_DAILY_FREE_QUOTA} free AI voice generations for today. Grab an AI Voice Credits (+5) pack in the Shop or wait until midnight in your timezone.`,
@@ -100,8 +102,6 @@ export async function POST(request: Request) {
         { status: 429 },
       );
     }
-    usedShopCredit = true;
-    remainingShopCredits = creditRes.remaining;
   }
 
   const accentHint = SHADOWING_ACCENT_META[accent].styleHint;
@@ -124,6 +124,7 @@ export async function POST(request: Request) {
       model: GEMINI_MODELS.tts,
       contents: ttsPrompt,
       config: {
+        httpOptions: { apiVersion: "v1beta" },
         responseModalities: ["AUDIO"],
         speechConfig: {
           voiceConfig: {
@@ -169,6 +170,24 @@ export async function POST(request: Request) {
       { error: normalized.message || "AI voice synthesis failed." },
       { status: 500 },
     );
+  }
+
+  if (requiresShopCredit) {
+    const creditRes = await consumeShopAiCredit(user.id, "ai-voice-credits-5");
+    if (!creditRes.consumed) {
+      return NextResponse.json(
+        {
+          error: `You've used all ${AI_TTS_DAILY_FREE_QUOTA} free AI voice generations for today. Grab an AI Voice Credits (+5) pack in the Shop or wait until midnight in your timezone.`,
+          code: "QUOTA_EXCEEDED",
+          used: currentCount,
+          limit: AI_TTS_DAILY_FREE_QUOTA,
+          shopCreditsRemaining: 0,
+        },
+        { status: 429 },
+      );
+    }
+    usedShopCredit = true;
+    remainingShopCredits = creditRes.remaining;
   }
 
   const clipId = crypto.randomUUID();

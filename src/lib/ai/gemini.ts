@@ -8,6 +8,9 @@ let cachedApiKey: string | null = null;
 
 /**
  * Server-only Google GenAI client factory.
+ * Uses `v1beta` explicitly because `@google/genai` v3+ defaults to `v1`,
+ * whereas Gemini TTS (`speechConfig` / `responseModalities`), structured JSON
+ * (`responseMimeType` / `responseSchema`), and the Files API require `v1beta`.
  */
 export function getGeminiClient(): GoogleGenAI {
   if (typeof window !== "undefined") {
@@ -22,7 +25,7 @@ export function getGeminiClient(): GoogleGenAI {
   }
 
   if (!cachedClient || cachedApiKey !== apiKey) {
-    cachedClient = new GoogleGenAI({ apiKey });
+    cachedClient = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
     cachedApiKey = apiKey;
   }
 
@@ -83,13 +86,42 @@ export async function prepareGeminiAudio(
   };
 }
 
+function extractGeminiErrorMessage(rawMessage: string): string {
+  const trimmed = rawMessage.trim();
+  if (!trimmed.startsWith("{")) {
+    return trimmed;
+  }
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      error?: { message?: unknown };
+      message?: unknown;
+    };
+    if (typeof parsed.error?.message === "string" && parsed.error.message.trim()) {
+      return parsed.error.message.trim();
+    }
+    if (typeof parsed.message === "string" && parsed.message.trim()) {
+      return parsed.message.trim();
+    }
+  } catch {
+    // Keep original message when not valid JSON.
+  }
+  return trimmed;
+}
+
 export function normalizeGeminiError(error: unknown): Error {
   if (error instanceof AiConfigError || error instanceof AiQuotaError) {
     return error;
   }
   if (isQuotaOrRateLimitError(error)) {
-    const msg = error instanceof Error ? error.message : "Gemini quota or rate limit exceeded.";
+    const msg =
+      error instanceof Error
+        ? extractGeminiErrorMessage(error.message)
+        : "Gemini quota or rate limit exceeded.";
     return new AiQuotaError("gemini", msg, 429);
   }
-  return error instanceof Error ? error : new Error("Gemini API request failed.");
+  if (error instanceof Error) {
+    const clean = extractGeminiErrorMessage(error.message);
+    return clean === error.message ? error : new Error(clean);
+  }
+  return new Error("Gemini API request failed.");
 }
