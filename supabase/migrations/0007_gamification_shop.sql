@@ -392,6 +392,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_stats public.user_stats%rowtype;
   v_existing_id uuid;
@@ -524,6 +525,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_stats public.user_stats%rowtype;
   v_min_minutes integer := 5;
@@ -679,6 +681,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_stats public.user_stats%rowtype;
   v_item public.shop_items%rowtype;
@@ -778,7 +781,7 @@ begin
 
   insert into public.user_inventory (user_id, item_id, quantity, equipped, expires_at)
   values (p_user_id, v_item.id, v_next_qty, false, v_next_expires)
-  on conflict (user_id, item_id) do update
+  on conflict on constraint user_inventory_user_id_item_id_key do update
   set
     quantity = excluded.quantity,
     expires_at = coalesce(excluded.expires_at, public.user_inventory.expires_at);
