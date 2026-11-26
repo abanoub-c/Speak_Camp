@@ -168,13 +168,23 @@ values
     true
   ),
   (
+    'theme-desert-sun',
+    'Desert Sun',
+    'Warm canyon sandstone light theme with sunbaked terracotta actions and oasis teal progress.',
+    'theme',
+    1100,
+    '{"themeKey":"desert-sun","mode":"light"}'::jsonb,
+    30,
+    true
+  ),
+  (
     'theme-forest',
     'Forest Canopy',
     'Deep evergreen surfaces with fresh moss-emerald highlights and golden campfire sparks.',
     'theme',
-    150,
+    1400,
     '{"themeKey":"forest","mode":"dark"}'::jsonb,
-    30,
+    40,
     true
   ),
   (
@@ -182,9 +192,9 @@ values
     'Ocean Depths',
     'Midnight abyssal navy paired with luminous turquoise accents and coastal sky trails.',
     'theme',
-    150,
+    1750,
     '{"themeKey":"ocean","mode":"dark"}'::jsonb,
-    40,
+    50,
     true
   ),
   (
@@ -192,9 +202,9 @@ values
     'Sakura Blossom',
     'Soft cherry-blossom alabaster light skin with vibrant rose actions and spring sage progress.',
     'theme',
-    200,
+    2100,
     '{"themeKey":"sakura","mode":"light"}'::jsonb,
-    50,
+    60,
     true
   ),
   (
@@ -202,18 +212,8 @@ values
     'Neon Night',
     'Obsidian pitch-dark studio with electric cyan highlights and vivid magenta energy.',
     'theme',
-    250,
+    2600,
     '{"themeKey":"neon-night","mode":"dark"}'::jsonb,
-    60,
-    true
-  ),
-  (
-    'theme-desert-sun',
-    'Desert Sun',
-    'Warm canyon sandstone light theme with sunbaked terracotta actions and oasis teal progress.',
-    'theme',
-    200,
-    '{"themeKey":"desert-sun","mode":"light"}'::jsonb,
     70,
     true
   ),
@@ -224,7 +224,7 @@ values
     'Streak Freeze',
     'Automatically protects your speaking streak if you miss a practice day. Hold up to 5 at once.',
     'powerup',
-    120,
+    400,
     '{"powerupType":"streak_freeze","maxStack":5}'::jsonb,
     110,
     true
@@ -234,7 +234,7 @@ values
     'Double Points (24h)',
     'Earn 2x points on every session, practice minute, goal hit, personal best, and milestone for 24 hours.',
     'powerup',
-    180,
+    650,
     '{"powerupType":"double_points","durationHours":24}'::jsonb,
     120,
     true
@@ -242,23 +242,13 @@ values
 
   -- AI Credits
   (
-    'ai-voice-credits-5',
-    'AI Voice Credits (+5)',
-    'Adds 5 extra AI 1-minute shadowing voice generations used automatically after your 3/day free quota.',
-    'ai_credit',
-    100,
-    '{"creditKind":"tts","grantAmount":5}'::jsonb,
-    210,
-    true
-  ),
-  (
     'deep-feedback-report',
     'Deep Feedback Report',
     'Unlocks 1 detailed AI coaching report credit for in-depth fluency, grammar, and cadence analysis.',
     'ai_credit',
-    80,
+    250,
     '{"creditKind":"deep_report","grantAmount":1}'::jsonb,
-    220,
+    210,
     true
   ),
   (
@@ -266,51 +256,31 @@ values
     'AI Topic Pack',
     'Grants 1 custom AI topic pack credit to generate tailored Repeat Talk prompts for any category.',
     'ai_credit',
-    90,
+    300,
     '{"creditKind":"topic_pack","grantAmount":1}'::jsonb,
+    220,
+    true
+  ),
+  (
+    'ai-voice-credits-5',
+    'AI Voice Credits (+5)',
+    'Adds 5 extra AI 1-minute shadowing voice generations used automatically after your 3/day free quota.',
+    'ai_credit',
+    350,
+    '{"creditKind":"tts","grantAmount":5}'::jsonb,
     230,
     true
   ),
 
   -- Cosmetics
   (
-    'frame-ember-glow',
-    'Ember Halo Frame',
-    'A warm glowing ember ring around your avatar across the top bar and profile.',
-    'cosmetic',
-    120,
-    '{"cosmeticSlot":"avatar_frame","frameStyle":"ember-glow"}'::jsonb,
-    310,
-    true
-  ),
-  (
-    'frame-trail-crown',
-    'Trailblazer Ring',
-    'Crisp trail-green double halo frame celebrating consistent daily fluency.',
-    'cosmetic',
-    160,
-    '{"cosmeticSlot":"avatar_frame","frameStyle":"trail-crown"}'::jsonb,
-    320,
-    true
-  ),
-  (
-    'frame-summit-gold',
-    'Summit Gold Frame',
-    'Radiant golden-amber double border reserved for ambitious speaking campers.',
-    'cosmetic',
-    240,
-    '{"cosmeticSlot":"avatar_frame","frameStyle":"summit-gold"}'::jsonb,
-    330,
-    true
-  ),
-  (
     'badge-campfire-keeper',
     'Campfire Keeper Badge',
     'Displays a glowing Flame emblem medal next to your name on your Profile card.',
     'cosmetic',
-    100,
+    500,
     '{"cosmeticSlot":"profile_badge","badgeStyle":"campfire-keeper","icon":"flame"}'::jsonb,
-    340,
+    310,
     true
   ),
   (
@@ -318,9 +288,29 @@ values
     'Fluency Spark Badge',
     'Displays a Sparkles emblem medal next to your name on your Profile card.',
     'cosmetic',
-    140,
+    650,
     '{"cosmeticSlot":"profile_badge","badgeStyle":"fluency-spark","icon":"sparkles"}'::jsonb,
-    350,
+    320,
+    true
+  ),
+  (
+    'frame-ember-glow',
+    'Ember Halo Frame',
+    'A warm glowing ember ring around your avatar across the top bar and profile.',
+    'cosmetic',
+    800,
+    '{"cosmeticSlot":"avatar_frame","frameStyle":"ember-glow"}'::jsonb,
+    330,
+    true
+  ),
+  (
+    'frame-trail-crown',
+    'Trailblazer Ring',
+    'Crisp trail-green double halo frame celebrating consistent daily fluency.',
+    'cosmetic',
+    1000,
+    '{"cosmeticSlot":"avatar_frame","frameStyle":"trail-crown"}'::jsonb,
+    340,
     true
   ),
   (
@@ -328,8 +318,18 @@ values
     'Fireflies Confetti',
     'Upgrades your level-up celebrations with golden-trail campfire firefly bursts.',
     'cosmetic',
-    150,
+    1250,
     '{"cosmeticSlot":"celebration","celebrationStyle":"fireflies"}'::jsonb,
+    350,
+    true
+  ),
+  (
+    'frame-summit-gold',
+    'Summit Gold Frame',
+    'Radiant golden-amber double border reserved for ambitious speaking campers.',
+    'cosmetic',
+    1800,
+    '{"cosmeticSlot":"avatar_frame","frameStyle":"summit-gold"}'::jsonb,
     360,
     true
   )

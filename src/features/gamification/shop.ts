@@ -45,13 +45,22 @@ export const SKIN_CATALOG: readonly SkinMeta[] = [
     defaultPrice: 0,
   },
   {
+    key: "desert-sun",
+    slug: "theme-desert-sun",
+    name: "Desert Sun",
+    subtitle: "Warm sand light · terracotta primary",
+    mode: "light",
+    isFree: false,
+    defaultPrice: 1100,
+  },
+  {
     key: "forest",
     slug: "theme-forest",
     name: "Forest Canopy",
     subtitle: "Deep pine dark · fresh moss accent",
     mode: "dark",
     isFree: false,
-    defaultPrice: 150,
+    defaultPrice: 1400,
   },
   {
     key: "ocean",
@@ -60,7 +69,7 @@ export const SKIN_CATALOG: readonly SkinMeta[] = [
     subtitle: "Abyssal navy dark · luminous teal",
     mode: "dark",
     isFree: false,
-    defaultPrice: 150,
+    defaultPrice: 1750,
   },
   {
     key: "sakura",
@@ -69,7 +78,7 @@ export const SKIN_CATALOG: readonly SkinMeta[] = [
     subtitle: "Soft pink light · cherry rose accent",
     mode: "light",
     isFree: false,
-    defaultPrice: 200,
+    defaultPrice: 2100,
   },
   {
     key: "neon-night",
@@ -78,16 +87,7 @@ export const SKIN_CATALOG: readonly SkinMeta[] = [
     subtitle: "Obsidian dark · electric cyan & magenta",
     mode: "dark",
     isFree: false,
-    defaultPrice: 250,
-  },
-  {
-    key: "desert-sun",
-    slug: "theme-desert-sun",
-    name: "Desert Sun",
-    subtitle: "Warm sand light · terracotta primary",
-    mode: "light",
-    isFree: false,
-    defaultPrice: 200,
+    defaultPrice: 2600,
   },
 ] as const;
 

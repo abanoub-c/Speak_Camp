@@ -263,8 +263,8 @@ export function ShopClient({ initialData, initialTab }: ShopClientProps) {
                 iconLeft={<Coins className="h-3.5 w-3.5" aria-hidden="true" />}
               >
                 {balance >= previewItem.price
-                  ? `Unlock · ${previewItem.price} pts`
-                  : `Need ${previewItem.price - balance} more`}
+                  ? `Unlock · ${previewItem.price.toLocaleString("en-US")} pts`
+                  : `Need ${(previewItem.price - balance).toLocaleString("en-US")} more`}
               </Button>
             )}
             <Button
@@ -668,7 +668,7 @@ export function ShopClient({ initialData, initialTab }: ShopClientProps) {
                   onClick={handleConfirmPurchase}
                   iconLeft={<Coins className="h-4 w-4" aria-hidden="true" />}
                 >
-                  Confirm · {confirmItem.price} pts
+                  Confirm · {confirmItem.price.toLocaleString("en-US")} pts
                 </Button>
               </DialogFooter>
             </>

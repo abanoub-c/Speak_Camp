@@ -236,7 +236,9 @@ export function ShopItemCard({
                     )
                   }
                 >
-                  {canAfford ? `Buy · ${item.price}` : `Need ${item.price - pointsBalance} more`}
+                  {canAfford
+                    ? `Buy · ${item.price.toLocaleString("en-US")}`
+                    : `Need ${(item.price - pointsBalance).toLocaleString("en-US")} more`}
                 </Button>
               </>
             )}
@@ -275,7 +277,9 @@ export function ShopItemCard({
                   )
                 }
               >
-                {canAfford ? `Buy · ${item.price} pts` : `Need ${item.price - pointsBalance} more`}
+                {canAfford
+                  ? `Buy · ${item.price.toLocaleString("en-US")} pts`
+                  : `Need ${(item.price - pointsBalance).toLocaleString("en-US")} more`}
               </Button>
             )}
           </>
@@ -305,9 +309,9 @@ export function ShopItemCard({
               ? `Max held (${maxStack}/${maxStack})`
               : canAfford
                 ? item.slug === "double-points-24h" && item.isActiveNow
-                  ? `Extend +24h · ${item.price}`
-                  : `Buy · ${item.price} pts`
-                : `Need ${item.price - pointsBalance} more`}
+                  ? `Extend +24h · ${item.price.toLocaleString("en-US")}`
+                  : `Buy · ${item.price.toLocaleString("en-US")} pts`
+                : `Need ${(item.price - pointsBalance).toLocaleString("en-US")} more`}
           </Button>
         )}
       </div>
