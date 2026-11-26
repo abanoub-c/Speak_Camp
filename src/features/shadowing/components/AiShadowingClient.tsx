@@ -11,6 +11,7 @@ import {
   Headphones,
   Loader2,
   Sparkles,
+  Square,
   Tent,
   Trash2,
   Volume2,
@@ -87,7 +88,149 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
   const [finishOpen, setFinishOpen] = React.useState(false);
   const [hasEvaluatedRecording, setHasEvaluatedRecording] = React.useState(false);
 
+  // Voice audition preview state (client blob cache + single reusable audio element)
+  const [previewState, setPreviewState] = React.useState<{
+    voiceId: string;
+    status: "loading" | "playing";
+  } | null>(null);
+  const previewAudioRef = React.useRef<HTMLAudioElement | null>(null);
+  const previewAbortRef = React.useRef<AbortController | null>(null);
+  const previewCacheRef = React.useRef<Map<string, string>>(new Map());
+  const previewSeqRef = React.useRef(0);
+
   const { start, pause, incrementReps } = useShadowTimerStore();
+
+  const stopVoicePreview = React.useCallback(() => {
+    previewSeqRef.current += 1;
+    previewAbortRef.current?.abort();
+    previewAbortRef.current = null;
+    const audio = previewAudioRef.current;
+    if (audio) {
+      audio.onended = null;
+      audio.onerror = null;
+      audio.pause();
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // Ignore if audio metadata is not loaded yet.
+      }
+    }
+    setPreviewState(null);
+  }, []);
+
+  React.useEffect(() => {
+    const cache = previewCacheRef.current;
+    return () => {
+      previewAbortRef.current?.abort();
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+        previewAudioRef.current.src = "";
+        previewAudioRef.current = null;
+      }
+      for (const objectUrl of cache.values()) {
+        URL.revokeObjectURL(objectUrl);
+      }
+      cache.clear();
+    };
+  }, []);
+
+  const handleSelectVoice = React.useCallback(
+    async (nextVoiceId: string) => {
+      const wasSameAndPlaying =
+        voice === nextVoiceId &&
+        previewState?.voiceId === nextVoiceId &&
+        previewState.status === "playing";
+
+      setVoice(nextVoiceId);
+
+      // Clicking the voice that is currently playing stops the preview cleanly.
+      if (wasSameAndPlaying) {
+        stopVoicePreview();
+        return;
+      }
+
+      if (!initialData.aiProviders.gemini) {
+        return;
+      }
+
+      stopVoicePreview();
+      const seq = previewSeqRef.current;
+      const cacheKey = `${nextVoiceId}:${accent}`;
+
+      let audio = previewAudioRef.current;
+      if (!audio) {
+        audio = new Audio();
+        audio.preload = "auto";
+        previewAudioRef.current = audio;
+      }
+
+      const startPlayback = async (objectUrl: string) => {
+        if (seq !== previewSeqRef.current || !previewAudioRef.current) return;
+        const player = previewAudioRef.current;
+        player.src = objectUrl;
+        player.onended = () => {
+          if (seq === previewSeqRef.current) {
+            setPreviewState(null);
+          }
+        };
+        player.onerror = () => {
+          if (seq === previewSeqRef.current) {
+            setPreviewState(null);
+          }
+        };
+        setPreviewState({ voiceId: nextVoiceId, status: "playing" });
+        try {
+          await player.play();
+        } catch {
+          if (seq === previewSeqRef.current) {
+            setPreviewState(null);
+          }
+        }
+      };
+
+      const cachedUrl = previewCacheRef.current.get(cacheKey);
+      if (cachedUrl) {
+        await startPlayback(cachedUrl);
+        return;
+      }
+
+      const controller = new AbortController();
+      previewAbortRef.current = controller;
+      setPreviewState({ voiceId: nextVoiceId, status: "loading" });
+
+      try {
+        const res = await fetch(
+          `/api/ai/tts/preview?voice=${encodeURIComponent(nextVoiceId)}&accent=${encodeURIComponent(accent)}`,
+          { signal: controller.signal },
+        );
+
+        if (!res.ok) {
+          const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+          if (seq === previewSeqRef.current) {
+            setPreviewState(null);
+            toast.error(errBody.error ?? "Could not play voice preview.");
+          }
+          return;
+        }
+
+        const audioBlob = await res.blob();
+        if (seq !== previewSeqRef.current) return;
+
+        const objectUrl = URL.createObjectURL(audioBlob);
+        previewCacheRef.current.set(cacheKey, objectUrl);
+        await startPlayback(objectUrl);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        if (seq === previewSeqRef.current) {
+          setPreviewState(null);
+          toast.error("Network error while loading voice preview.");
+        }
+      }
+    },
+    [accent, initialData.aiProviders.gemini, previewState, stopVoicePreview, voice],
+  );
 
   const activeCamp = React.useMemo(
     () => initialData.activeCamps.find((c) => c.id === campId) ?? null,
@@ -110,6 +253,9 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
   );
 
   function handlePlayingChange(playing: boolean) {
+    if (playing) {
+      stopVoicePreview();
+    }
     const autoStart = useShadowTimerStore.getState().autoStartWithPlayback;
     if (!autoStart) return;
     if (playing) {
@@ -160,6 +306,7 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
   }
 
   async function synthesizeVoice(scriptText: string, clipTopic: string) {
+    stopVoicePreview();
     if (totalAvailableGenerations <= 0) {
       toast.error(
         `Daily free quota (${quotaLimit}/day) reached. Grab extra AI Voice Credits in the Shop!`,
@@ -415,7 +562,10 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
               <select
                 id="ai-accent"
                 value={accent}
-                onChange={(e) => setAccent(e.target.value as ShadowingAccent)}
+                onChange={(e) => {
+                  stopVoicePreview();
+                  setAccent(e.target.value as ShadowingAccent);
+                }}
                 className="flex h-11 w-full rounded-[var(--radius-sm)] border border-border bg-surface-2 px-3 text-[14px] text-text focus-visible:outline-2 focus-visible:outline-focus"
               >
                 {SHADOWING_ACCENTS.map((acc) => (
@@ -445,15 +595,46 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
 
           {/* Voice picker */}
           <div className="space-y-2">
-            <Label>Voice</Label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Label>Voice</Label>
+                <span className="text-[12px] text-text-muted">
+                  Click any voice to hear a quick sample
+                </span>
+              </div>
+              {previewState && (
+                <button
+                  type="button"
+                  onClick={stopVoicePreview}
+                  aria-label="Stop voice preview"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary-soft px-2.5 py-0.5 text-[11px] font-semibold text-primary transition-colors hover:opacity-90"
+                >
+                  <Square className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+                  {previewState.status === "loading" ? "Cancel preview" : "Stop preview"}
+                </button>
+              )}
+            </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               {AI_VOICE_CATALOG.map((v) => {
                 const active = voice === v.id;
+                const isLoadingPreview =
+                  previewState?.voiceId === v.id && previewState.status === "loading";
+                const isPlayingPreview =
+                  previewState?.voiceId === v.id && previewState.status === "playing";
                 return (
                   <button
                     key={v.id}
                     type="button"
-                    onClick={() => setVoice(v.id)}
+                    aria-pressed={active}
+                    aria-label={`${v.label} voice — ${v.tone}. ${
+                      isPlayingPreview
+                        ? "Playing sample, click to stop"
+                        : isLoadingPreview
+                          ? "Loading voice sample"
+                          : "Click to select and hear sample"
+                    }`}
+                    title={v.description}
+                    onClick={() => void handleSelectVoice(v.id)}
                     className={cn(
                       "flex flex-col items-start gap-0.5 rounded-[var(--radius-md)] border p-2.5 text-left transition-colors",
                       active
@@ -463,14 +644,45 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
                   >
                     <span
                       className={cn(
-                        "flex items-center gap-1.5 text-[13px] font-semibold",
+                        "flex w-full items-center justify-between gap-1.5 text-[13px] font-semibold",
                         active ? "text-primary" : "text-text",
                       )}
                     >
-                      <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      {v.label}
+                      <span className="flex items-center gap-1.5">
+                        {isLoadingPreview ? (
+                          <Loader2
+                            className="h-3.5 w-3.5 motion-safe:animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Volume2
+                            className={cn(
+                              "h-3.5 w-3.5",
+                              isPlayingPreview && "motion-safe:animate-pulse",
+                            )}
+                            aria-hidden="true"
+                          />
+                        )}
+                        {v.label}
+                      </span>
+                      {isPlayingPreview && (
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex items-end gap-0.5 h-3"
+                        >
+                          <span className="w-0.5 h-1.5 rounded-full bg-primary motion-safe:animate-pulse" />
+                          <span className="w-0.5 h-3 rounded-full bg-primary motion-safe:animate-pulse [animation-delay:150ms]" />
+                          <span className="w-0.5 h-2 rounded-full bg-primary motion-safe:animate-pulse [animation-delay:300ms]" />
+                        </span>
+                      )}
                     </span>
-                    <span className="text-[11px] text-text-muted">{v.tone}</span>
+                    <span className="text-[11px] text-text-muted">
+                      {isLoadingPreview
+                        ? "Loading sample…"
+                        : isPlayingPreview
+                          ? "Playing sample…"
+                          : v.tone}
+                    </span>
                   </button>
                 );
               })}

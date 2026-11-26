@@ -35,6 +35,7 @@ export interface AiVoiceOption {
   label: string;
   tone: string;
   description: string;
+  previewText: string;
 }
 
 /**
@@ -46,36 +47,42 @@ export const AI_VOICE_CATALOG: readonly AiVoiceOption[] = [
     label: "Kore",
     tone: "Firm & clear",
     description: "Crisp articulation, great for presentations and business shadowing.",
+    previewText: "Hi, I'm Kore. Ready to practice clear, confident English together?",
   },
   {
     id: "Puck",
     label: "Puck",
     tone: "Upbeat & conversational",
     description: "Natural everyday rhythm for casual dialogues and travel.",
+    previewText: "Hey there, I'm Puck! Let's jump into natural everyday English.",
   },
   {
     id: "Zephyr",
     label: "Zephyr",
     tone: "Bright & smooth",
     description: "Warm, steady cadence that is easy to shadow sentence by sentence.",
+    previewText: "Hello, I'm Zephyr. Relax your pace and shadow right along with me.",
   },
   {
     id: "Aoede",
     label: "Aoede",
     tone: "Breezy & expressive",
     description: "Expressive intonation ideal for storytelling and prosody drills.",
+    previewText: "Hi, I'm Aoede. Let's bring natural rhythm and warmth to your speaking today.",
   },
   {
     id: "Charon",
     label: "Charon",
     tone: "Calm & informative",
     description: "Measured documentary-style delivery for news and technical topics.",
+    previewText: "Hello, I'm Charon. Follow my steady, measured cadence as we practice.",
   },
   {
     id: "Fenrir",
     label: "Fenrir",
     tone: "Energetic & bold",
     description: "Dynamic emphasis for persuasive talks and confident delivery.",
+    previewText: "Hey, I'm Fenrir! Let's build strong energy and smooth flow in your voice.",
   },
 ] as const;
 

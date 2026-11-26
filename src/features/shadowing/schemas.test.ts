@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { AI_VOICE_CATALOG } from "./constants";
 import {
   addVideoSchema,
   autosaveShadowingSchema,
   generateScriptSchema,
   generateTtsSchema,
+  voicePreviewQuerySchema,
 } from "./schemas";
 
 describe("shadowing Zod schemas", () => {
@@ -58,5 +60,26 @@ describe("shadowing Zod schemas", () => {
         reps: 2,
       }).success,
     ).toBe(true);
+  });
+
+  it("validates voice preview query params and defines a preview phrase for every voice", () => {
+    for (const voice of AI_VOICE_CATALOG) {
+      expect(voice.previewText.trim().length).toBeGreaterThan(10);
+      const parsed = voicePreviewQuerySchema.safeParse({
+        voice: voice.id,
+        accent: "UK",
+      });
+      expect(parsed.success).toBe(true);
+    }
+
+    const defaultAccent = voicePreviewQuerySchema.safeParse({ voice: "Kore" });
+    expect(defaultAccent.success).toBe(true);
+    if (defaultAccent.success) {
+      expect(defaultAccent.data.accent).toBe("US");
+    }
+
+    expect(
+      voicePreviewQuerySchema.safeParse({ voice: "UnknownVoice", accent: "US" }).success,
+    ).toBe(false);
   });
 });

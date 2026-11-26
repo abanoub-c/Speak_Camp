@@ -103,3 +103,10 @@ export const generateTtsSchema = z.object({
 });
 
 export type GenerateTtsInput = z.infer<typeof generateTtsSchema>;
+
+export const voicePreviewQuerySchema = z.object({
+  voice: z.enum(VALID_VOICE_IDS),
+  accent: z.enum(SHADOWING_ACCENTS).default("US"),
+});
+
+export type VoicePreviewQueryInput = z.infer<typeof voicePreviewQuerySchema>;
