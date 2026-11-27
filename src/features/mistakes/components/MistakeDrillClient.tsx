@@ -31,6 +31,8 @@ import {
 } from "lucide-react";
 import { AudioPlayer } from "@/components/practice/AudioPlayer";
 import { Recorder } from "@/components/practice/Recorder";
+import { WordPronunciationCoach } from "@/components/practice/WordPronunciationCoach";
+import { extractTargetWordFromMistake } from "@/lib/ai/pronunciation-guide";
 import { Badge, LevelBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -339,6 +341,14 @@ export function MistakeDrillClient({ bundle }: MistakeDrillClientProps) {
   }
 
   const statusMeta = STATUS_BADGE[status];
+  const pronunciationCoachWord = React.useMemo(() => {
+    if (initialMistake.type !== "pronunciation") return null;
+    return extractTargetWordFromMistake({
+      key: initialMistake.key,
+      title: initialMistake.title,
+      occurrences,
+    });
+  }, [initialMistake.key, initialMistake.title, initialMistake.type, occurrences]);
 
   return (
     <div className="space-y-6">
@@ -514,6 +524,14 @@ export function MistakeDrillClient({ bundle }: MistakeDrillClientProps) {
           </div>
         </div>
       </Card>
+
+      {/* Pronunciation Word Coach: native audio, 0.7x slow mode, IPA, mouth tip & YouGlish */}
+      {pronunciationCoachWord && (
+        <WordPronunciationCoach
+          word={pronunciationCoachWord}
+          issue={occurrences[0]?.context || initialMistake.title}
+        />
+      )}
 
       {/* Learn & Review: Explanation + 3 Correct Examples (left) & User's Past Errors (right) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

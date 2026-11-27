@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Check, Info, Pause, Repeat2, VolumeX, X } from "lucide-react";
+import { AlertTriangle, Check, Info, Pause, Repeat2, Volume2, VolumeX, X } from "lucide-react";
+import { WordPronunciationCoach } from "@/components/practice/WordPronunciationCoach";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { calculateFillerMetrics } from "@/lib/metrics/fillers";
@@ -153,6 +154,8 @@ export function TranscriptView({
   });
 
   const [selectedGrammar, setSelectedGrammar] = React.useState<GrammarErrorItem | null>(null);
+  const [selectedPronunciation, setSelectedPronunciation] =
+    React.useState<MispronouncedWord | null>(null);
 
   const fillerAnalysis = React.useMemo(
     () =>
@@ -352,7 +355,10 @@ export function TranscriptView({
           <button
             key={`grammar-${span.start}`}
             type="button"
-            onClick={() => setSelectedGrammar(isActive ? null : err)}
+            onClick={() => {
+              setSelectedPronunciation(null);
+              setSelectedGrammar(isActive ? null : err);
+            }}
             className={cn(
               "inline cursor-pointer rounded-[4px] px-0.5 text-left font-medium underline decoration-danger decoration-wavy decoration-2 underline-offset-4 transition-colors focus-visible:outline-2 focus-visible:outline-focus",
               isActive ? "bg-danger-soft text-danger" : "hover:bg-danger-soft/70",
@@ -364,19 +370,31 @@ export function TranscriptView({
         );
       } else if (span.kind === "pronunciation" && span.pronunciation) {
         const pron = span.pronunciation;
+        const isActive = selectedPronunciation === pron;
         nodes.push(
-          <span
+          <button
             key={`pron-${span.start}`}
-            className="inline-flex items-baseline gap-1 rounded-[4px] bg-danger-soft px-1 font-medium text-danger"
+            type="button"
+            onClick={() => {
+              setSelectedGrammar(null);
+              setSelectedPronunciation(isActive ? null : pron);
+            }}
+            className={cn(
+              "inline-flex cursor-pointer items-baseline gap-1 rounded-[4px] px-1 font-medium text-danger transition-colors focus-visible:outline-2 focus-visible:outline-focus",
+              isActive
+                ? "bg-danger text-primary-fg ring-2 ring-m-pron/50"
+                : "bg-danger-soft hover:bg-danger/25",
+            )}
             title={
               pron.issue
-                ? `Pronunciation (${pron.accuracy}%): ${pron.issue}`
-                : `Pronunciation accuracy: ${pron.accuracy}%`
+                ? `Click to hear "${pron.word}" (${pron.accuracy}%): ${pron.issue}`
+                : `Click to hear how to pronounce "${pron.word}" (${pron.accuracy}%)`
             }
           >
+            <Volume2 className="h-3 w-3 self-center shrink-0 opacity-85" aria-hidden="true" />
             <span>{segmentText}</span>
             <span className="font-mono text-[10px] opacity-85">{pron.accuracy}%</span>
-          </span>,
+          </button>,
         );
       } else if (span.kind === "repair" && span.repair) {
         nodes.push(
@@ -398,7 +416,7 @@ export function TranscriptView({
     }
 
     return nodes;
-  }, [activeLayers.pauses, pauseMarkers, selectedGrammar, spans, transcript]);
+  }, [activeLayers.pauses, pauseMarkers, selectedGrammar, selectedPronunciation, spans, transcript]);
 
   return (
     <Card className={cn("p-5 sm:p-6", className)}>
@@ -406,7 +424,8 @@ export function TranscriptView({
         <div>
           <h2 className="text-[17px] font-semibold text-text">Verbatim transcript</h2>
           <p className="mt-0.5 text-[13px] text-text-muted">
-            Toggle highlight layers below. Click any underlined grammar phrase to see the fix.
+            Toggle highlight layers below. Click any underlined grammar phrase or highlighted
+            pronunciation word to hear and practice how to say it right.
           </p>
         </div>
       </div>
@@ -491,6 +510,58 @@ export function TranscriptView({
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Interactive Pronunciation Word Coach when any mispronounced word is selected */}
+      {selectedPronunciation && (
+        <WordPronunciationCoach
+          key={selectedPronunciation.word}
+          word={selectedPronunciation.word}
+          accuracy={selectedPronunciation.accuracy}
+          issue={selectedPronunciation.issue}
+          onClose={() => setSelectedPronunciation(null)}
+          className="mt-4"
+        />
+      )}
+
+      {/* Clickable Pronunciation Practice strip (covers every flagged word, including skipped shadowing words) */}
+      {mispronouncedWords.length > 0 && activeLayers.pronunciation && (
+        <div className="mt-4 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-text-muted">
+              Words to practice pronouncing ({mispronouncedWords.length})
+            </p>
+            <span className="text-[12px] text-text-faint">
+              Tap a word to hear native / slow audio &amp; phonetic spelling
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {mispronouncedWords.map((item, idx) => {
+              const isSelected = selectedPronunciation?.word === item.word;
+              return (
+                <button
+                  key={`${item.word}-${idx}`}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    setSelectedGrammar(null);
+                    setSelectedPronunciation(isSelected ? null : item);
+                  }}
+                  className={cn(
+                    "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-all focus-visible:outline-2 focus-visible:outline-focus",
+                    isSelected
+                      ? "border-m-pron bg-m-pron/15 text-text shadow-card"
+                      : "border-danger/30 bg-danger-soft/60 text-danger hover:border-m-pron/60 hover:bg-surface-2 hover:text-text",
+                  )}
+                >
+                  <Volume2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{item.word}</span>
+                  <span className="font-mono text-[11px] opacity-80">{item.accuracy}%</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
