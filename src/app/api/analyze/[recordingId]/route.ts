@@ -126,11 +126,11 @@ export async function POST(request: Request, context: RouteContext) {
       parsedBody.data.provider,
     );
 
-    revalidatePath("/", "layout");
+    revalidatePath(`/sessions/${result.sessionId}`);
     revalidatePath("/today");
     revalidatePath("/progress");
     revalidatePath("/fix-mistakes");
-    revalidatePath("/shop");
+    revalidatePath("/history");
 
     return NextResponse.json({
       recordingId: result.recordingId,

@@ -1,9 +1,14 @@
 import { z } from "zod";
-import { prepareAudioForAzureSpeech } from "@/lib/audio/ogg-opus";
-import type { MispronouncedWord, PronunciationResult } from "@/types/domain";
+import {
+  prepareAudioChunksForAzureSpeech,
+  type PreparedAzureAudioChunk,
+} from "@/lib/audio/ogg-opus";
+import type { MispronouncedWord, PronunciationResult, WordTiming } from "@/types/domain";
 import type { PronunciationAssessmentInput, PronunciationProvider } from "./pronunciation";
 
 const AZURE_TIMEOUT_MS = 25_000;
+const AZURE_MAX_CHUNK_SEC = 48;
+const AZURE_CHUNK_CONCURRENCY = 3;
 const MISPRONOUNCED_ACCURACY_THRESHOLD = 60;
 const MAX_MISPRONOUNCED_WORDS = 15;
 
@@ -232,9 +237,115 @@ export function parseAzurePronunciationResponse(
 }
 
 /**
+ * Selects the slice of reference text corresponding to a chunk's `[startSec, endSec]` window.
+ * Prefers word-level timestamps when available (Deepgram/Whisper), falling back to proportional
+ * word slicing across total audio duration.
+ */
+export function sliceReferenceTextForChunk(options: {
+  fullText: string;
+  chunkStartSec: number;
+  chunkEndSec: number;
+  totalDurationSec: number;
+  words?: readonly WordTiming[];
+  scripted: boolean;
+}): string {
+  const trimmed = options.fullText.replace(/\s+/g, " ").trim();
+  if (!trimmed) return "";
+
+  // For unscripted recordings with word timestamps, pick exact words spoken in this window.
+  if (!options.scripted && options.words && options.words.length > 0) {
+    const windowWords = options.words.filter(
+      (w) =>
+        Number.isFinite(w.start) &&
+        Number.isFinite(w.end) &&
+        w.end >= options.chunkStartSec - 0.15 &&
+        w.start <= options.chunkEndSec + 0.15,
+    );
+    if (windowWords.length > 0) {
+      return windowWords.map((w) => w.w.trim()).filter(Boolean).join(" ");
+    }
+  }
+
+  const tokens = trimmed.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0 || options.totalDurationSec <= 0) return trimmed;
+
+  const startFrac = Math.max(0, Math.min(1, options.chunkStartSec / options.totalDurationSec));
+  const endFrac = Math.max(startFrac, Math.min(1, options.chunkEndSec / options.totalDurationSec));
+  const startIdx = Math.floor(startFrac * tokens.length);
+  const endIdx = Math.max(startIdx + 1, Math.ceil(endFrac * tokens.length));
+  return tokens.slice(startIdx, endIdx).join(" ");
+}
+
+/**
+ * Merges multiple chunked Azure Speech pronunciation assessments into a single
+ * duration-weighted `PronunciationResult` for recordings longer than 60 seconds.
+ */
+export function mergeAzurePronunciationResults(
+  chunks: ReadonlyArray<{ result: PronunciationResult; weight: number }>,
+): PronunciationResult {
+  if (chunks.length === 0) {
+    throw new Error("Cannot merge empty Azure pronunciation chunk results.");
+  }
+  if (chunks.length === 1) {
+    return chunks[0]!.result;
+  }
+
+  let totalWeight = 0;
+  let sumScore = 0;
+  let sumAccuracy = 0;
+  let sumFluency = 0;
+  let sumProsody = 0;
+  let completenessWeight = 0;
+  let sumCompleteness = 0;
+
+  const mispronouncedByWord = new Map<string, MispronouncedWord>();
+
+  for (const { result, weight } of chunks) {
+    const w = Math.max(1, weight);
+    totalWeight += w;
+    sumScore += result.pronScore * w;
+    sumAccuracy += result.pronAccuracy * w;
+    sumFluency += result.pronFluency * w;
+    sumProsody += result.pronProsody * w;
+    if (typeof result.pronCompleteness === "number") {
+      completenessWeight += w;
+      sumCompleteness += result.pronCompleteness * w;
+    }
+
+    for (const item of result.mispronouncedWords) {
+      const key = item.word.toLowerCase();
+      const existing = mispronouncedByWord.get(key);
+      if (!existing || item.accuracy < existing.accuracy) {
+        mispronouncedByWord.set(key, item);
+      }
+    }
+  }
+
+  const mergedMispronounced = Array.from(mispronouncedByWord.values())
+    .sort((a, b) => a.accuracy - b.accuracy)
+    .slice(0, MAX_MISPRONOUNCED_WORDS);
+
+  const first = chunks[0]!.result;
+  return {
+    pronScore: clampScore(sumScore / totalWeight),
+    pronAccuracy: clampScore(sumAccuracy / totalWeight),
+    pronFluency: clampScore(sumFluency / totalWeight),
+    pronProsody: clampScore(sumProsody / totalWeight),
+    ...(completenessWeight > 0
+      ? { pronCompleteness: clampScore(sumCompleteness / completenessWeight) }
+      : {}),
+    scripted: first.scripted,
+    mispronouncedWords: mergedMispronounced,
+    estimate: false,
+    provider: `${first.provider}:chunked(${chunks.length})`,
+  };
+}
+
+/**
  * Industry-standard phoneme-level pronunciation assessment powered by Azure AI Speech.
  * Automatically activates when `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` are configured,
  * using scripted mode whenever a shadowing reference transcript is available.
+ * Automatically chunks recordings > 48 s so 2–4 minute Repeat Talk rounds never truncate.
  */
 export class AzurePronunciationProvider implements PronunciationProvider {
   readonly name = "azure-speech";
@@ -248,27 +359,23 @@ export class AzurePronunciationProvider implements PronunciationProvider {
     this.config = resolved;
   }
 
-  async assess(input: PronunciationAssessmentInput): Promise<PronunciationResult> {
-    const prepared = prepareAudioForAzureSpeech(input.audio, input.mimeType);
-    if (!prepared) {
-      throw new AzureUnsupportedFormatError(input.mimeType);
-    }
-
-    const scripted = Boolean(input.referenceText && input.referenceText.trim().length > 0);
-    const referenceText = scripted ? input.referenceText!.trim() : input.transcript.trim();
+  private async assessSingleChunk(
+    chunk: PreparedAzureAudioChunk,
+    referenceText: string,
+    scripted: boolean,
+  ): Promise<PronunciationResult> {
     const { encoded } = buildAzurePronunciationHeader({ referenceText, scripted });
-
     const endpoint = `https://${encodeURIComponent(this.config.region)}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=${encodeURIComponent(this.config.language)}&format=detailed`;
 
     const response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Ocp-Apim-Subscription-Key": this.config.key,
-        "Content-Type": prepared.contentType,
+        "Content-Type": chunk.contentType,
         Accept: "application/json",
         "Pronunciation-Assessment": encoded,
       },
-      body: new Uint8Array(prepared.buffer),
+      body: new Uint8Array(chunk.buffer),
       signal: AbortSignal.timeout(AZURE_TIMEOUT_MS),
     });
 
@@ -282,5 +389,58 @@ export class AzurePronunciationProvider implements PronunciationProvider {
     const payload: unknown = await response.json();
     const providerLabel = scripted ? "azure-speech:scripted" : "azure-speech:unscripted";
     return parseAzurePronunciationResponse(payload, { scripted, provider: providerLabel });
+  }
+
+  async assess(input: PronunciationAssessmentInput): Promise<PronunciationResult> {
+    const chunks = prepareAudioChunksForAzureSpeech(
+      input.audio,
+      input.mimeType,
+      AZURE_MAX_CHUNK_SEC,
+    );
+    if (!chunks || chunks.length === 0) {
+      throw new AzureUnsupportedFormatError(input.mimeType);
+    }
+
+    const scripted = Boolean(input.referenceText && input.referenceText.trim().length > 0);
+    const fullReferenceText = scripted ? input.referenceText!.trim() : input.transcript.trim();
+
+    if (chunks.length === 1) {
+      return this.assessSingleChunk(chunks[0]!, fullReferenceText, scripted);
+    }
+
+    const totalDurationSec = chunks.reduce((sum, c) => sum + c.durationSec, 0);
+    const assessed: Array<{ result: PronunciationResult; weight: number }> = [];
+
+    // Process chunks in bounded parallel batches to keep 2–4 min rounds fast (~4 s total).
+    for (let i = 0; i < chunks.length; i += AZURE_CHUNK_CONCURRENCY) {
+      const batch = chunks.slice(i, i + AZURE_CHUNK_CONCURRENCY);
+      const settled = await Promise.allSettled(
+        batch.map(async (chunk) => {
+          const refSlice = sliceReferenceTextForChunk({
+            fullText: fullReferenceText,
+            chunkStartSec: chunk.startSec,
+            chunkEndSec: chunk.endSec,
+            totalDurationSec,
+            words: input.words,
+            scripted,
+          });
+          if (!refSlice.trim()) return null;
+          const result = await this.assessSingleChunk(chunk, refSlice, scripted);
+          return { result, weight: Math.max(1, chunk.durationSec) };
+        }),
+      );
+
+      for (const item of settled) {
+        if (item.status === "fulfilled" && item.value) {
+          assessed.push(item.value);
+        }
+      }
+    }
+
+    if (assessed.length === 0) {
+      throw new Error("Azure Speech could not assess any audio chunk.");
+    }
+
+    return mergeAzurePronunciationResults(assessed);
   }
 }

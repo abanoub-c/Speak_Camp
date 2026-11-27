@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculatePauseMetrics } from "./pauses";
+import { calculatePauseMetrics, fusePausesWithWordTimings } from "./pauses";
 
 describe("lib/metrics/pauses", () => {
   it("computes long pauses, long pauses/min, mean pause ms, and pause ratio", () => {
@@ -42,5 +42,49 @@ describe("lib/metrics/pauses", () => {
       pauseTimeRatio: 0,
       speakingTimeSec: 0,
     });
+  });
+
+  it("fuses word timestamps with VAD: catches noisy-room pauses, drops false dips, and trims leading/trailing noise", () => {
+    // User stayed quiet for 3s at start and 5s at end while fan hummed (raw = 18s, speech = 3.0..13.0 = 10s).
+    const words = [
+      { w: "Hello", start: 3.0, end: 3.4 },
+      { w: "everyone", start: 3.45, end: 4.0 },
+      // 1.4s pause masked by room noise (VAD missed it!)
+      { w: "today", start: 5.4, end: 5.9 },
+      { w: "I", start: 5.95, end: 6.1 },
+      { w: "practiced", start: 6.15, end: 6.8 },
+      // 0.6s short pause
+      { w: "speaking", start: 7.4, end: 8.1 },
+      { w: "smoothly", start: 8.2, end: 13.0 }, // artificially stretched word (4.8s)
+    ];
+
+    const vadPauses = [
+      // False-positive dip inside "everyone" (normal 0.55s word) -> should be discarded
+      { start: 3.6, end: 3.9 },
+      // Real 1.3s VAD silence hidden inside the stretched "smoothly" word -> should be recovered
+      { start: 9.2, end: 10.5 },
+    ];
+
+    const fused = fusePausesWithWordTimings(vadPauses, words, 18.0);
+    expect(fused.source).toBe("word_vad_fused");
+    expect(fused.trimmedDurationSec).toBe(10);
+    expect(fused.pauses).toEqual([
+      { start: 4, end: 5.4 },
+      { start: 6.8, end: 7.4 },
+      { start: 9.2, end: 10.5 },
+    ]);
+
+    const metrics = calculatePauseMetrics(fused.pauses, fused.trimmedDurationSec, 1000);
+    expect(metrics.totalPauses).toBe(3);
+    expect(metrics.longPauses).toBe(2);
+    expect(metrics.longPausesPerMin).toBe(12); // 2 long pauses in 10s
+  });
+
+  it("falls back cleanly to client VAD when word timestamps are unavailable", () => {
+    const vadPauses = [{ start: 2.0, end: 3.2 }];
+    const fused = fusePausesWithWordTimings(vadPauses, undefined, 24.5);
+    expect(fused.source).toBe("vad");
+    expect(fused.trimmedDurationSec).toBe(24.5);
+    expect(fused.pauses).toEqual([{ start: 2, end: 3.2 }]);
   });
 });

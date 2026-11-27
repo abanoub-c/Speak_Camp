@@ -3,9 +3,11 @@ import { getGeminiClient, normalizeGeminiError, prepareGeminiAudio } from "../ge
 import { transcribeWithGroq, type GroqWhisperSegment } from "../groq";
 import {
   AiConfigError,
+  AiQuotaError,
   DEEPGRAM_MODELS,
   GEMINI_MODELS,
   getConfiguredAiProviders,
+  getGeminiFastThinkingConfig,
   isQuotaOrRateLimitError,
 } from "../models";
 import { GEMINI_VERBATIM_STT_PROMPT, GROQ_WHISPER_VERBATIM_PROMPT } from "../prompts/stt";
@@ -31,6 +33,7 @@ export class GeminiSttProvider implements SttProvider {
     const ai = getGeminiClient();
     const audioHandle = await prepareGeminiAudio(audio, mimeType);
     try {
+      const thinkingConfig = getGeminiFastThinkingConfig(GEMINI_MODELS.stt);
       const response = await ai.models.generateContent({
         model: GEMINI_MODELS.stt,
         contents: [audioHandle.part, GEMINI_VERBATIM_STT_PROMPT],
@@ -38,6 +41,7 @@ export class GeminiSttProvider implements SttProvider {
           responseMimeType: "application/json",
           responseSchema: GEMINI_STT_RESPONSE_SCHEMA,
           temperature: 0.1,
+          ...(thinkingConfig ? { thinkingConfig } : {}),
         },
       });
 
@@ -88,9 +92,12 @@ export class DeepgramSttProvider implements SttProvider {
     const url = new URL("https://api.deepgram.com/v1/listen");
     url.searchParams.set("model", DEEPGRAM_MODELS.stt);
     url.searchParams.set("language", "en");
-    url.searchParams.set("smart_format", "true");
+    // Verbatim mode for speaking practice: keep punctuation & disfluencies ("um", "uh"),
+    // disable smart_format so spoken words/contractions/numbers aren't rewritten or smoothed away.
+    url.searchParams.set("smart_format", "false");
     url.searchParams.set("punctuate", "true");
     url.searchParams.set("filler_words", "true");
+    url.searchParams.set("utterances", "true");
 
     const response = await fetch(url.toString(), {
       method: "POST",
@@ -99,7 +106,17 @@ export class DeepgramSttProvider implements SttProvider {
         "Content-Type": cleanMime,
       },
       body: new Uint8Array(audio),
+      signal: AbortSignal.timeout(25_000),
     });
+
+    if (response.status === 429 || response.status === 503) {
+      const bodyText = await response.text().catch(() => "");
+      throw new AiQuotaError(
+        "deepgram",
+        `Deepgram STT rate limit or quota exceeded (${response.status}): ${bodyText.slice(0, 200)}`,
+        response.status,
+      );
+    }
 
     if (!response.ok) {
       const bodyText = await response.text().catch(() => "");
@@ -111,7 +128,13 @@ export class DeepgramSttProvider implements SttProvider {
         channels?: Array<{
           alternatives?: Array<{
             transcript?: string;
-            words?: Array<{ word?: string; start?: number; end?: number; confidence?: number }>;
+            words?: Array<{
+              word?: string;
+              punctuated_word?: string;
+              start?: number;
+              end?: number;
+              confidence?: number;
+            }>;
           }>;
         }>;
       };
@@ -120,15 +143,26 @@ export class DeepgramSttProvider implements SttProvider {
     const alt = json.results?.channels?.[0]?.alternatives?.[0];
     const words: WordTiming[] = (alt?.words ?? [])
       .filter(
-        (w): w is { word: string; start: number; end: number; confidence?: number } =>
-          typeof w.word === "string" && typeof w.start === "number" && typeof w.end === "number",
+        (
+          w,
+        ): w is {
+          word?: string;
+          punctuated_word?: string;
+          start: number;
+          end: number;
+          confidence?: number;
+        } =>
+          (typeof w.punctuated_word === "string" || typeof w.word === "string") &&
+          typeof w.start === "number" &&
+          typeof w.end === "number",
       )
       .map((w) => ({
-        w: w.word,
+        w: (w.punctuated_word || w.word || "").trim(),
         start: Math.round(w.start * 1000) / 1000,
         end: Math.round(w.end * 1000) / 1000,
-        conf: w.confidence,
-      }));
+        conf: typeof w.confidence === "number" ? Math.round(w.confidence * 1000) / 1000 : undefined,
+      }))
+      .filter((w) => w.w.length > 0);
 
     return {
       text: (alt?.transcript ?? "").trim(),

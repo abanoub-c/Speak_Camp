@@ -22,12 +22,17 @@ export async function updateEvaluationStage(
   recordingId: string,
   sessionId: string,
   stage: Extract<RecordingStatus, "transcribing" | "analyzing">,
+  parentSessionHint?: { exercise_type: string; status: string },
 ) {
-  const { data: parentSession } = await supabase
-    .from("practice_sessions")
-    .select("exercise_type, status")
-    .eq("id", sessionId)
-    .maybeSingle();
+  let parentSession = parentSessionHint;
+  if (!parentSession) {
+    const { data } = await supabase
+      .from("practice_sessions")
+      .select("exercise_type, status")
+      .eq("id", sessionId)
+      .maybeSingle();
+    parentSession = data ?? undefined;
+  }
 
   const shouldUpdateSessionStatus =
     parentSession?.exercise_type !== "repeat_talk" || parentSession?.status !== "in_progress";
@@ -86,11 +91,12 @@ export async function persistCompletedEvaluation(
   supabase: SupabaseClient<Database>,
   input: PersistCompletedEvaluationInput,
 ) {
-  // 1. Update recording with analysis JSON and done status.
+  // 1. Update recording with analysis JSON, fused pauses (when refined), and done status.
   const { error: recError } = await supabase
     .from("recordings")
     .update({
       analysis: input.analysis as unknown as Json,
+      ...(input.pauses ? { pauses: input.pauses as unknown as Json } : {}),
       status: "done",
       error_message: null,
     })

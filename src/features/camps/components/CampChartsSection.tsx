@@ -1,7 +1,23 @@
 "use client";
 
 import * as React from "react";
-import { MetricChart, type MetricChartRange } from "@/components/charts/MetricChart";
+import dynamic from "next/dynamic";
+import type { MetricChartRange } from "@/components/charts/MetricChart";
+import { Skeleton } from "@/components/ui/skeleton";
+
+const MetricChart = dynamic(
+  () => import("@/components/charts/MetricChart").then((m) => m.MetricChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-[var(--radius-lg)] border border-border bg-surface p-5">
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="mt-3 h-8 w-24" />
+        <Skeleton className="mt-4 h-[210px] w-full rounded-[var(--radius-md)]" />
+      </div>
+    ),
+  },
+);
 import {
   getMetricChartConfig,
   type SessionMetricObservation,

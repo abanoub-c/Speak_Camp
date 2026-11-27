@@ -9,12 +9,18 @@
  * payload sizes tiny.
  */
 
-import { inspectWavHeader, isWavBuffer } from "./wav";
+import { inspectWavHeader, isWavBuffer, wrapPcmAsWav } from "./wav";
 
 export interface PreparedAzureAudio {
   buffer: Buffer;
   contentType: string;
   remuxed: boolean;
+}
+
+export interface PreparedAzureAudioChunk extends PreparedAzureAudio {
+  startSec: number;
+  endSec: number;
+  durationSec: number;
 }
 
 const EBML_MAGIC = [0x1a, 0x45, 0xdf, 0xa3] as const;
@@ -289,85 +295,7 @@ const CONTAINER_ELEMENT_IDS = new Set<number>([
   0xa0, // BlockGroup
 ]);
 
-/**
- * Extracts raw Opus frames (and optional OpusHead CodecPrivate) from a WebM/Opus buffer
- * and wraps them into a standard RFC 7845 Ogg/Opus byte stream.
- * Returns `null` if the input is not a valid WebM/Opus stream.
- */
-export function remuxWebmOpusToOggOpus(webm: Buffer): Buffer | null {
-  if (
-    webm.length < 16 ||
-    webm[0] !== EBML_MAGIC[0] ||
-    webm[1] !== EBML_MAGIC[1] ||
-    webm[2] !== EBML_MAGIC[2] ||
-    webm[3] !== EBML_MAGIC[3]
-  ) {
-    return null;
-  }
-
-  let codecId: string | null = null;
-  let opusHead: Buffer | null = null;
-  let channels = 1;
-  const opusPackets: Uint8Array[] = [];
-
-  function walk(start: number, end: number) {
-    let pos = start;
-    while (pos < end) {
-      const idInfo = readEbmlId(webm, pos);
-      if (!idInfo) break;
-      const sizeInfo = readEbmlSize(webm, pos + idInfo.length);
-      if (!sizeInfo) break;
-
-      const dataStart = pos + idInfo.length + sizeInfo.length;
-      const dataEnd = sizeInfo.unknownSize ? end : Math.min(end, dataStart + sizeInfo.value);
-      if (dataEnd < dataStart) break;
-
-      if (CONTAINER_ELEMENT_IDS.has(idInfo.id)) {
-        walk(dataStart, dataEnd);
-      } else if (idInfo.id === 0x86) {
-        // CodecID
-        codecId = webm.subarray(dataStart, dataEnd).toString("ascii").replace(/\0+$/, "");
-      } else if (idInfo.id === 0x63a2) {
-        // CodecPrivate (OpusHead for A_OPUS)
-        const slice = webm.subarray(dataStart, dataEnd);
-        if (slice.length >= 19 && slice.subarray(0, 8).toString("ascii") === "OpusHead") {
-          opusHead = Buffer.from(slice);
-        }
-      } else if (idInfo.id === 0x9f) {
-        // Channels
-        if (dataEnd > dataStart) {
-          channels = Math.max(1, webm[dataStart] ?? 1);
-        }
-      } else if (idInfo.id === 0xa3 || idInfo.id === 0xa1) {
-        // SimpleBlock (0xA3) or Block (0xA1)
-        const block = webm.subarray(dataStart, dataEnd);
-        const frames = extractPacketsFromMatroskaBlock(block);
-        for (const frame of frames) {
-          if (frame.length > 0) {
-            opusPackets.push(frame);
-          }
-        }
-      }
-
-      if (sizeInfo.unknownSize) {
-        break;
-      }
-      pos = dataEnd;
-    }
-  }
-
-  walk(0, webm.length);
-
-  // Reject non-Opus WebM streams (e.g. Vorbis)
-  if (codecId && codecId !== "A_OPUS") {
-    return null;
-  }
-
-  if (opusPackets.length === 0) {
-    return null;
-  }
-
-  const headPacket = opusHead ?? buildDefaultOpusHead(channels);
+function buildOggOpusStream(headPacket: Buffer, opusPackets: readonly Uint8Array[]): Buffer {
   const preSkip = headPacket.length >= 12 ? headPacket.readUInt16LE(10) : 312;
   const tagsPacket = buildOpusTags("SpeakCamp");
   const serialNumber = 0x5350434d; // "SPCM"
@@ -431,6 +359,307 @@ export function remuxWebmOpusToOggOpus(webm: Buffer): Buffer | null {
   flushBatch(true);
 
   return Buffer.concat(pages);
+}
+
+function extractWebmOpusStream(
+  webm: Buffer,
+): { headPacket: Buffer; opusPackets: Uint8Array[] } | null {
+  if (
+    webm.length < 16 ||
+    webm[0] !== EBML_MAGIC[0] ||
+    webm[1] !== EBML_MAGIC[1] ||
+    webm[2] !== EBML_MAGIC[2] ||
+    webm[3] !== EBML_MAGIC[3]
+  ) {
+    return null;
+  }
+
+  let codecId: string | null = null;
+  let opusHead: Buffer | null = null;
+  let channels = 1;
+  const opusPackets: Uint8Array[] = [];
+
+  function walk(start: number, end: number) {
+    let pos = start;
+    while (pos < end) {
+      const idInfo = readEbmlId(webm, pos);
+      if (!idInfo) break;
+      const sizeInfo = readEbmlSize(webm, pos + idInfo.length);
+      if (!sizeInfo) break;
+
+      const dataStart = pos + idInfo.length + sizeInfo.length;
+      const dataEnd = sizeInfo.unknownSize ? end : Math.min(end, dataStart + sizeInfo.value);
+      if (dataEnd < dataStart) break;
+
+      if (CONTAINER_ELEMENT_IDS.has(idInfo.id)) {
+        walk(dataStart, dataEnd);
+      } else if (idInfo.id === 0x86) {
+        codecId = webm.subarray(dataStart, dataEnd).toString("ascii").replace(/\0+$/, "");
+      } else if (idInfo.id === 0x63a2) {
+        const slice = webm.subarray(dataStart, dataEnd);
+        if (slice.length >= 19 && slice.subarray(0, 8).toString("ascii") === "OpusHead") {
+          opusHead = Buffer.from(slice);
+        }
+      } else if (idInfo.id === 0x9f) {
+        if (dataEnd > dataStart) {
+          channels = Math.max(1, webm[dataStart] ?? 1);
+        }
+      } else if (idInfo.id === 0xa3 || idInfo.id === 0xa1) {
+        const block = webm.subarray(dataStart, dataEnd);
+        const frames = extractPacketsFromMatroskaBlock(block);
+        for (const frame of frames) {
+          if (frame.length > 0) {
+            opusPackets.push(frame);
+          }
+        }
+      }
+
+      if (sizeInfo.unknownSize) {
+        break;
+      }
+      pos = dataEnd;
+    }
+  }
+
+  walk(0, webm.length);
+
+  if (codecId && codecId !== "A_OPUS") {
+    return null;
+  }
+  if (opusPackets.length === 0) {
+    return null;
+  }
+
+  return {
+    headPacket: opusHead ?? buildDefaultOpusHead(channels),
+    opusPackets,
+  };
+}
+
+function extractOggOpusStream(
+  ogg: Buffer,
+): { headPacket: Buffer; opusPackets: Uint8Array[] } | null {
+  if (ogg.length < 27 || ogg.subarray(0, 4).toString("ascii") !== OGG_MAGIC) {
+    return null;
+  }
+
+  let headPacket: Buffer | null = null;
+  const opusPackets: Uint8Array[] = [];
+  let pos = 0;
+  let pendingParts: Buffer[] = [];
+
+  while (pos + 27 <= ogg.length) {
+    if (ogg.subarray(pos, pos + 4).toString("ascii") !== OGG_MAGIC) break;
+    const pageSegments = ogg[pos + 26] ?? 0;
+    const headerEnd = pos + 27 + pageSegments;
+    if (headerEnd > ogg.length) break;
+
+    let dataPos = headerEnd;
+    for (let i = 0; i < pageSegments; i++) {
+      const segLen = ogg[pos + 27 + i] ?? 0;
+      if (dataPos + segLen > ogg.length) return null;
+      if (segLen > 0) {
+        pendingParts.push(ogg.subarray(dataPos, dataPos + segLen));
+      }
+      dataPos += segLen;
+
+      if (segLen < 255) {
+        const packet =
+          pendingParts.length === 1
+            ? pendingParts[0]!
+            : pendingParts.length > 1
+              ? Buffer.concat(pendingParts)
+              : Buffer.alloc(0);
+        pendingParts = [];
+
+        if (packet.length >= 8) {
+          const sig = packet.subarray(0, 8).toString("ascii");
+          if (sig === "OpusHead") {
+            headPacket = Buffer.from(packet);
+            continue;
+          }
+          if (sig === "OpusTags") {
+            continue;
+          }
+        }
+        if (packet.length > 0) {
+          opusPackets.push(packet);
+        }
+      }
+    }
+
+    pos = dataPos;
+  }
+
+  if (opusPackets.length === 0) return null;
+  return {
+    headPacket: headPacket ?? buildDefaultOpusHead(1),
+    opusPackets,
+  };
+}
+
+function chunkOpusPacketsToOgg(
+  headPacket: Buffer,
+  opusPackets: readonly Uint8Array[],
+  maxChunkSec: number,
+  remuxed: boolean,
+): PreparedAzureAudioChunk[] {
+  const maxSamples = Math.max(48000, Math.round(maxChunkSec * 48000));
+  const chunks: PreparedAzureAudioChunk[] = [];
+  let currentPackets: Uint8Array[] = [];
+  let currentSamples = 0;
+  let elapsedSamples = 0;
+
+  function flushChunk() {
+    if (currentPackets.length === 0) return;
+    const startSec = Math.round((elapsedSamples / 48000) * 1000) / 1000;
+    elapsedSamples += currentSamples;
+    const endSec = Math.round((elapsedSamples / 48000) * 1000) / 1000;
+    const durationSec = Math.max(0.02, Math.round((currentSamples / 48000) * 1000) / 1000);
+    chunks.push({
+      buffer: buildOggOpusStream(headPacket, currentPackets),
+      contentType: "audio/ogg; codecs=opus",
+      remuxed,
+      startSec,
+      endSec,
+      durationSec,
+    });
+    currentPackets = [];
+    currentSamples = 0;
+  }
+
+  for (const pkt of opusPackets) {
+    const pktSamples = getOpusPacketSamples48k(pkt);
+    if (currentPackets.length > 0 && currentSamples + pktSamples > maxSamples) {
+      flushChunk();
+    }
+    currentPackets.push(pkt);
+    currentSamples += pktSamples;
+  }
+  flushChunk();
+
+  return chunks;
+}
+
+/**
+ * Extracts raw Opus frames (and optional OpusHead CodecPrivate) from a WebM/Opus buffer
+ * and wraps them into a standard RFC 7845 Ogg/Opus byte stream.
+ * Returns `null` if the input is not a valid WebM/Opus stream.
+ */
+export function remuxWebmOpusToOggOpus(webm: Buffer): Buffer | null {
+  const extracted = extractWebmOpusStream(webm);
+  if (!extracted) return null;
+  return buildOggOpusStream(extracted.headPacket, extracted.opusPackets);
+}
+
+/**
+ * Prepares uploaded audio bytes into one or more Azure Speech REST v1 compatible chunks,
+ * each strictly <= `maxChunkSec` (default 48 s, safely below Azure REST v1's 60 s hard cap)
+ * so 2–4 minute Repeat Talk rounds are evaluated completely without truncation.
+ */
+export function prepareAudioChunksForAzureSpeech(
+  audio: Buffer,
+  mimeType: string,
+  maxChunkSec = 48,
+): PreparedAzureAudioChunk[] | null {
+  const baseMime = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
+  const safeMaxSec = Math.max(10, Math.min(55, maxChunkSec));
+
+  if (isWavBuffer(audio) || baseMime === "audio/wav" || baseMime === "audio/wave") {
+    const info = inspectWavHeader(audio);
+    const sampleRate = info.sampleRate || 16000;
+    const channels = isWavBuffer(audio) ? Math.max(1, audio.readUInt16LE(22)) : 1;
+    const bitsPerSample = isWavBuffer(audio) ? Math.max(8, audio.readUInt16LE(34)) : 16;
+    const contentType = `audio/wav; codecs=audio/pcm; samplerate=${sampleRate}`;
+
+    if (!isWavBuffer(audio) || info.durationSeconds <= safeMaxSec || info.durationSeconds <= 0) {
+      return [
+        {
+          buffer: audio,
+          contentType,
+          remuxed: false,
+          startSec: 0,
+          endSec: info.durationSeconds,
+          durationSec: info.durationSeconds,
+        },
+      ];
+    }
+
+    const blockAlign = Math.max(1, channels * (bitsPerSample / 8));
+    const byteRate = sampleRate * blockAlign;
+    const chunkByteLimit = Math.floor((safeMaxSec * byteRate) / blockAlign) * blockAlign;
+    const pcmData = audio.subarray(44);
+    const chunks: PreparedAzureAudioChunk[] = [];
+
+    for (let offset = 0; offset < pcmData.length; offset += chunkByteLimit) {
+      const endOffset = Math.min(pcmData.length, offset + chunkByteLimit);
+      const slice = pcmData.subarray(offset, endOffset);
+      if (slice.length === 0) continue;
+      const startSec = Math.round((offset / byteRate) * 1000) / 1000;
+      const endSec = Math.round((endOffset / byteRate) * 1000) / 1000;
+      chunks.push({
+        buffer: wrapPcmAsWav(slice, { sampleRate, channels, bitsPerSample }),
+        contentType,
+        remuxed: false,
+        startSec,
+        endSec,
+        durationSec: Math.max(0.02, Math.round((slice.length / byteRate) * 1000) / 1000),
+      });
+    }
+    return chunks.length > 0 ? chunks : null;
+  }
+
+  if (
+    (audio.length >= 4 && audio.subarray(0, 4).toString("ascii") === OGG_MAGIC) ||
+    baseMime === "audio/ogg"
+  ) {
+    const extracted = extractOggOpusStream(audio);
+    if (!extracted) {
+      return [
+        {
+          buffer: audio,
+          contentType: "audio/ogg; codecs=opus",
+          remuxed: false,
+          startSec: 0,
+          endSec: 0,
+          durationSec: 0,
+        },
+      ];
+    }
+    const totalSamples = extracted.opusPackets.reduce(
+      (sum, pkt) => sum + getOpusPacketSamples48k(pkt),
+      0,
+    );
+    const totalSec = Math.round((totalSamples / 48000) * 1000) / 1000;
+    if (totalSec <= safeMaxSec) {
+      return [
+        {
+          buffer: audio,
+          contentType: "audio/ogg; codecs=opus",
+          remuxed: false,
+          startSec: 0,
+          endSec: totalSec,
+          durationSec: totalSec,
+        },
+      ];
+    }
+    return chunkOpusPacketsToOgg(extracted.headPacket, extracted.opusPackets, safeMaxSec, false);
+  }
+
+  if (
+    baseMime === "audio/webm" ||
+    (audio.length >= 4 &&
+      audio[0] === EBML_MAGIC[0] &&
+      audio[1] === EBML_MAGIC[1] &&
+      audio[2] === EBML_MAGIC[2] &&
+      audio[3] === EBML_MAGIC[3])
+  ) {
+    const extracted = extractWebmOpusStream(audio);
+    if (!extracted) return null;
+    return chunkOpusPacketsToOgg(extracted.headPacket, extracted.opusPackets, safeMaxSec, true);
+  }
+
+  return null;
 }
 
 /**

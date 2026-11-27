@@ -32,7 +32,9 @@ export function AiProviderSelector({
     {
       mode: "auto",
       label: "Auto",
-      hint: "Auto-switches on quota",
+      hint: configured.deepgram
+        ? "Deepgram Nova-3 STT + Gemini/Groq auto-failover"
+        : "Auto-switches on quota",
       available: configured.gemini || configured.groq,
     },
     {
@@ -98,6 +100,13 @@ export function AiProviderSelector({
           );
         })}
       </div>
+      {value === "auto" && (configured.deepgram || configured.azure) && (
+        <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+          {[configured.deepgram ? "Nova-3 STT" : null, configured.azure ? "Azure Phonemes" : null]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      )}
     </div>
   );
 }

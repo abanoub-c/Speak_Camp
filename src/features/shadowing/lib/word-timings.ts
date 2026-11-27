@@ -1,4 +1,4 @@
-import type { AiClipWordTiming } from "@/types/domain";
+import type { AiClipWordTiming, WordTiming } from "@/types/domain";
 
 export interface SentenceTimingGroup {
   sentenceIndex: number;
@@ -105,6 +105,139 @@ export function groupTimingsBySentence(
   });
 
   return Array.from(groups.values()).sort((a, b) => a.sentenceIndex - b.sentenceIndex);
+}
+
+function normalizeAlignWord(word: string): string {
+  return word.toLowerCase().replace(/[^a-z0-9']/g, "");
+}
+
+/**
+ * Aligns the exact punctuated shadowing script against real STT word timestamps
+ * (e.g., from Deepgram Nova-3) so karaoke highlighting and sentence-repeat loops
+ * stay millisecond-accurate instead of drifting with character-length heuristics.
+ * Falls back cleanly to `buildAiClipWordTimings` if alignment coverage is < 50%.
+ */
+export function alignScriptWithSttWords(
+  script: string,
+  sttWords: readonly WordTiming[] | null | undefined,
+  fallbackDurationSec: number,
+): { timings: AiClipWordTiming[]; durationSeconds: number; exact: boolean } {
+  const sentences = splitScriptIntoSentences(script);
+  if (sentences.length === 0) {
+    return { timings: [], durationSeconds: Math.max(1, fallbackDurationSec), exact: false };
+  }
+
+  const validStt = (sttWords ?? [])
+    .filter(
+      (w) =>
+        typeof w.w === "string" &&
+        w.w.trim().length > 0 &&
+        Number.isFinite(w.start) &&
+        Number.isFinite(w.end) &&
+        w.end >= w.start,
+    )
+    .map((w) => ({
+      norm: normalizeAlignWord(w.w),
+      start: w.start,
+      end: w.end,
+    }))
+    .filter((w) => w.norm.length > 0);
+
+  if (validStt.length === 0) {
+    const safeDur = Math.max(1, Math.round(fallbackDurationSec * 100) / 100);
+    return {
+      timings: buildAiClipWordTimings(script, safeDur),
+      durationSeconds: safeDur,
+      exact: false,
+    };
+  }
+
+  const scriptTokens: Array<{ w: string; norm: string; sentenceIndex: number }> = [];
+  sentences.forEach((sentence, sentenceIndex) => {
+    for (const word of sentence.split(/\s+/).filter(Boolean)) {
+      scriptTokens.push({ w: word, norm: normalizeAlignWord(word), sentenceIndex });
+    }
+  });
+
+  // Monotonic greedy alignment with bounded lookahead (handles punctuation/contractions cleanly)
+  const matched: Array<{ start: number; end: number } | null> = new Array(scriptTokens.length).fill(
+    null,
+  );
+  let sttCursor = 0;
+  let matchedCount = 0;
+
+  for (let i = 0; i < scriptTokens.length; i++) {
+    const targetNorm = scriptTokens[i]!.norm;
+    if (!targetNorm) continue;
+
+    const maxLook = Math.min(validStt.length - 1, sttCursor + 5);
+    let found = -1;
+    for (let j = sttCursor; j <= maxLook; j++) {
+      const candidate = validStt[j]!;
+      if (
+        candidate.norm === targetNorm ||
+        (targetNorm.length >= 4 &&
+          candidate.norm.length >= 4 &&
+          (candidate.norm.startsWith(targetNorm) || targetNorm.startsWith(candidate.norm)))
+      ) {
+        found = j;
+        break;
+      }
+    }
+
+    if (found !== -1) {
+      matched[i] = { start: validStt[found]!.start, end: validStt[found]!.end };
+      sttCursor = found + 1;
+      matchedCount += 1;
+    }
+  }
+
+  const lastSttEnd = validStt[validStt.length - 1]!.end;
+  const resolvedDuration =
+    Math.round(Math.max(1, lastSttEnd + 0.2, fallbackDurationSec > 0 ? Math.min(fallbackDurationSec, lastSttEnd + 1.5) : 0) * 100) /
+    100;
+
+  // Require >= 50% token match to consider alignment trustworthy
+  if (matchedCount / Math.max(1, scriptTokens.length) < 0.5) {
+    return {
+      timings: buildAiClipWordTimings(script, resolvedDuration),
+      durationSeconds: resolvedDuration,
+      exact: false,
+    };
+  }
+
+  // Interpolate any unmatched script tokens smoothly between neighboring anchors
+  const timings: AiClipWordTiming[] = [];
+  for (let i = 0; i < scriptTokens.length; i++) {
+    const token = scriptTokens[i]!;
+    const direct = matched[i];
+    if (direct) {
+      const start = Math.round(direct.start * 100) / 100;
+      const end = Math.round(Math.max(start + 0.05, direct.end) * 100) / 100;
+      timings.push({ w: token.w, start, end, sentenceIndex: token.sentenceIndex });
+      continue;
+    }
+
+    // Find previous and next anchored bounds
+    const prevEnd = i > 0 ? timings[i - 1]!.end : 0;
+    let nextIdx = i + 1;
+    while (nextIdx < scriptTokens.length && !matched[nextIdx]) {
+      nextIdx += 1;
+    }
+    const nextStart = nextIdx < scriptTokens.length ? matched[nextIdx]!.start : resolvedDuration;
+    const gapCount = nextIdx - i;
+    const span = Math.max(0.06 * gapCount, nextStart - prevEnd);
+    const slice = span / gapCount;
+    const start = Math.round(prevEnd * 100) / 100;
+    const end = Math.round(Math.max(start + 0.05, prevEnd + slice) * 100) / 100;
+    timings.push({ w: token.w, start, end, sentenceIndex: token.sentenceIndex });
+  }
+
+  return {
+    timings,
+    durationSeconds: resolvedDuration,
+    exact: true,
+  };
 }
 
 /**

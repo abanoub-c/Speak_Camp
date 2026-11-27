@@ -1,9 +1,15 @@
-import type { AiProviderMode, PronunciationResult, WordTiming } from "@/types/domain";
+import type {
+  AiProviderMode,
+  MispronouncedWord,
+  PronunciationResult,
+  WordTiming,
+} from "@/types/domain";
 import { getGeminiClient, normalizeGeminiError, prepareGeminiAudio } from "../gemini";
 import type { GroqWhisperSegment } from "../groq";
 import {
   GEMINI_MODELS,
   getConfiguredAiProviders,
+  getGeminiFastThinkingConfig,
   isQuotaOrRateLimitError,
 } from "../models";
 import { buildGeminiPronunciationPrompt } from "../prompts/analysis";
@@ -28,8 +34,89 @@ export interface PronunciationProvider {
   assess(input: PronunciationAssessmentInput): Promise<PronunciationResult>;
 }
 
+const IGNORED_ACOUSTIC_WORDS = new Set([
+  "um",
+  "uh",
+  "er",
+  "ah",
+  "hmm",
+  "mm",
+  "uh-huh",
+  "mhm",
+]);
+
+function extractLowConfidenceHints(
+  words?: readonly WordTiming[],
+): Array<{ word: string; confidencePct: number }> {
+  if (!words || words.length === 0) return [];
+  const seen = new Set<string>();
+  const hints: Array<{ word: string; confidencePct: number }> = [];
+
+  for (const w of words) {
+    if (typeof w.conf !== "number" || !Number.isFinite(w.conf) || w.conf >= 0.78) continue;
+    const clean = w.w.replace(/^[^a-zA-Z]+|[^a-zA-Z']+$/g, "").trim();
+    const lower = clean.toLowerCase();
+    if (clean.length < 3 || IGNORED_ACOUSTIC_WORDS.has(lower) || seen.has(lower)) continue;
+    seen.add(lower);
+    hints.push({ word: clean, confidencePct: Math.round(w.conf * 100) });
+  }
+
+  return hints.sort((a, b) => a.confidencePct - b.confidencePct).slice(0, 12);
+}
+
 /**
- * Gemini multimodal audio pronunciation estimate (`estimate = true`).
+ * Grounds Gemini's multimodal pronunciation evaluation with Deepgram's objective per-word
+ * acoustic confidences: stabilizes LLM score drift (80% Gemini / 20% acoustic confidence)
+ * and surfaces very low-confidence articulated words (< 55%) that Gemini may have overlooked.
+ */
+export function fuseGeminiWithSttConfidence(
+  gemini: PronunciationResult,
+  words?: readonly WordTiming[],
+): PronunciationResult {
+  const confWords = (words ?? []).filter(
+    (w): w is WordTiming & { conf: number } =>
+      typeof w.conf === "number" && Number.isFinite(w.conf) && w.w.trim().length > 0,
+  );
+  if (confWords.length < 5) {
+    return gemini;
+  }
+
+  const avgConf = confWords.reduce((sum, w) => sum + w.conf, 0) / confWords.length;
+  const acousticScore = Math.max(40, Math.min(98, avgConf * 100));
+
+  const clamp = (v: number) => Math.round(Math.max(0, Math.min(100, v)));
+  const pronScore = clamp(gemini.pronScore * 0.8 + acousticScore * 0.2);
+  const pronAccuracy = clamp(gemini.pronAccuracy * 0.8 + acousticScore * 0.2);
+
+  const mergedWords: MispronouncedWord[] = [...gemini.mispronouncedWords];
+  const seen = new Set(mergedWords.map((m) => m.word.toLowerCase()));
+
+  for (const w of confWords) {
+    if (mergedWords.length >= 15) break;
+    if (w.conf >= 0.55) continue;
+    const clean = w.w.replace(/^[^a-zA-Z]+|[^a-zA-Z']+$/g, "").trim();
+    const lower = clean.toLowerCase();
+    if (clean.length < 3 || IGNORED_ACOUSTIC_WORDS.has(lower) || seen.has(lower)) continue;
+    seen.add(lower);
+    mergedWords.push({
+      word: clean,
+      accuracy: Math.round(w.conf * 100),
+      issue: `Low acoustic clarity (${Math.round(w.conf * 100)}% recognizer confidence)`,
+    });
+  }
+
+  return {
+    ...gemini,
+    pronScore,
+    pronAccuracy,
+    mispronouncedWords: mergedWords,
+    provider: `${gemini.provider}+stt-grounded`,
+  };
+}
+
+/**
+ * Gemini multimodal audio pronunciation estimate (`estimate = true`), optionally grounded
+ * with Deepgram per-word acoustic confidences when available.
  * Used when Azure Speech Pronunciation Assessment is not configured.
  */
 export class GeminiPronunciationProvider implements PronunciationProvider {
@@ -38,25 +125,32 @@ export class GeminiPronunciationProvider implements PronunciationProvider {
   async assess(input: PronunciationAssessmentInput): Promise<PronunciationResult> {
     const ai = getGeminiClient();
     const audioHandle = await prepareGeminiAudio(input.audio, input.mimeType);
+    const lowConfHints = extractLowConfidenceHints(input.words);
+    const thinkingConfig = getGeminiFastThinkingConfig(GEMINI_MODELS.pronunciation);
     try {
       const response = await ai.models.generateContent({
         model: GEMINI_MODELS.pronunciation,
-        contents: [audioHandle.part, buildGeminiPronunciationPrompt(input.transcript)],
+        contents: [
+          audioHandle.part,
+          buildGeminiPronunciationPrompt(input.transcript, lowConfHints),
+        ],
         config: {
           responseMimeType: "application/json",
           responseSchema: GEMINI_PRONUNCIATION_RESPONSE_SCHEMA,
           temperature: 0.15,
+          ...(thinkingConfig ? { thinkingConfig } : {}),
         },
       });
 
       const raw = response.text?.trim() ?? "";
       const parsed = pronunciationEstimateSchema.parse(parseJsonLoose(raw));
 
-      return {
+      const base: PronunciationResult = {
         ...parsed,
         estimate: true,
         provider: this.name,
       };
+      return fuseGeminiWithSttConfidence(base, input.words);
     } catch (err) {
       throw normalizeGeminiError(err);
     } finally {

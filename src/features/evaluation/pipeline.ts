@@ -104,9 +104,14 @@ export async function runEvaluationPipeline(
   const pauses = parsePauses(recording.pauses);
   const wasAlreadyDone = recording.status === "done";
 
+  const parentSessionHint = {
+    exercise_type: session.exercise_type,
+    status: session.status,
+  };
+
   try {
     // Stage 1: Transcribing
-    await updateEvaluationStage(supabase, recording.id, session.id, "transcribing");
+    await updateEvaluationStage(supabase, recording.id, session.id, "transcribing", parentSessionHint);
 
     const { data: audioBlob, error: downloadError } = await supabase.storage
       .from("recordings")
@@ -161,7 +166,7 @@ export async function runEvaluationPipeline(
     }
 
     // Stage 2: Analyzing (LLM CAF analysis + Pronunciation in parallel)
-    await updateEvaluationStage(supabase, recording.id, session.id, "analyzing");
+    await updateEvaluationStage(supabase, recording.id, session.id, "analyzing", parentSessionHint);
 
     const [analysisExec, pronunciation] = await Promise.all([
       analyzeTranscriptWithFallback(
@@ -248,14 +253,14 @@ export async function runEvaluationPipeline(
         analysisProvider: analysisExec.provider,
         pronunciationProvider: pronunciation.provider,
         fallbackUsed: stt.fallbackUsed || analysisExec.fallbackUsed,
-        trimmedDurationSec: durationSec,
+        trimmedDurationSec: metrics.trimmedDurationSec,
         speakingTimeSec: metrics.speakingTimeSec,
         wordCount: metrics.wordCount,
         evaluatedAt: new Date().toISOString(),
       },
     };
 
-    // Stage 4: Persist metrics, mistakes, mark done, and run gamification awards
+    // Stage 4: Persist metrics, fused pauses, mistakes, mark done, and run gamification awards
     const gamification = await persistCompletedEvaluation(supabase, {
       recordingId: recording.id,
       sessionId: session.id,
@@ -265,7 +270,7 @@ export async function runEvaluationPipeline(
       exerciseType: session.exercise_type as SessionExerciseType,
       durationSeconds: durationSec,
       transcript: stt.text,
-      pauses,
+      pauses: metrics.effectivePauses,
       longPauseMs,
       userFillerWords: fillerWords,
       analysis: storedAnalysis,

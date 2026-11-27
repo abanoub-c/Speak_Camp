@@ -1,31 +1,30 @@
 import { NextResponse } from "next/server";
-import { AI_VOICE_CATALOG, SHADOWING_ACCENT_META } from "@/features/shadowing/constants";
+import { AI_VOICE_CATALOG } from "@/features/shadowing/constants";
 import { voicePreviewQuerySchema } from "@/features/shadowing/schemas";
-import { getGeminiClient, normalizeGeminiError } from "@/lib/ai/gemini";
-import { AiConfigError, AiQuotaError, GEMINI_MODELS } from "@/lib/ai/models";
-import { ensureWavAudio } from "@/lib/audio/wav";
+import { AiConfigError, AiQuotaError, getConfiguredAiProviders } from "@/lib/ai/models";
+import { synthesizeSpeechWithFallback } from "@/lib/ai/providers/tts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 30;
 
-const PREVIEW_CACHE_VERSION = "v1";
-const PREVIEW_CACHE_HEADERS = {
-  "Content-Type": "audio/wav",
-  "Cache-Control": "private, max-age=86400, immutable",
-} as const;
+const PREVIEW_CACHE_VERSION = "v2";
 
-function buildPreviewStoragePath(voice: string, accent: string): string {
-  return `_voice_previews/${PREVIEW_CACHE_VERSION}/${voice}_${accent}.wav`;
+function buildPreviewStoragePath(
+  engine: "deepgram" | "gemini",
+  voice: string,
+  accent: string,
+  ext: "mp3" | "wav",
+): string {
+  return `_voice_previews/${PREVIEW_CACHE_VERSION}/${engine}_${voice}_${accent}.${ext}`;
 }
 
 /**
  * GET /api/ai/tts/preview?voice=Kore&accent=US
- * Returns a short (~3s) WAV sample of the selected Gemini prebuilt voice so learners
- * can audition voices while switching—without consuming their daily AI clip quota.
- * Generated previews are cached in Supabase Storage (`ai-audio/_voice_previews/...`)
- * so subsequent plays are near-instant and do not re-hit Gemini TTS.
+ * Returns a short (~3s) audio sample of the selected voice (Deepgram Aura-2 MP3 primary,
+ * Gemini TTS WAV fallback) without consuming daily AI clip quota.
+ * Previews are cached in Supabase Storage (`ai-audio/_voice_previews/v2/...`).
  */
 export async function GET(request: Request) {
   if (!isSupabaseConfigured()) {
@@ -59,103 +58,91 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unknown voice." }, { status: 400 });
   }
 
-  const cachePath = buildPreviewStoragePath(voice, accent);
+  const configured = getConfiguredAiProviders();
+  const preferredEngine: "deepgram" | "gemini" =
+    accent === "IN" && configured.gemini
+      ? "gemini"
+      : configured.deepgram
+        ? "deepgram"
+        : "gemini";
+  const preferredExt: "mp3" | "wav" = preferredEngine === "deepgram" ? "mp3" : "wav";
+  const preferredMime = preferredEngine === "deepgram" ? "audio/mpeg" : "audio/wav";
+  const preferredCachePath = buildPreviewStoragePath(preferredEngine, voice, accent, preferredExt);
 
-  // 1. Serve from shared private storage cache if this voice+accent sample was already synthesized.
+  // 1. Serve from shared private storage cache if already synthesized.
   let adminClient: ReturnType<typeof createAdminClient> | null = null;
   try {
     adminClient = createAdminClient();
-    const { data: cachedBlob } = await adminClient.storage.from("ai-audio").download(cachePath);
-    if (cachedBlob && cachedBlob.size > 44) {
+    const { data: cachedBlob } = await adminClient.storage
+      .from("ai-audio")
+      .download(preferredCachePath);
+    if (cachedBlob && cachedBlob.size > 100) {
       const cachedBytes = await cachedBlob.arrayBuffer();
       return new NextResponse(cachedBytes, {
         status: 200,
         headers: {
-          ...PREVIEW_CACHE_HEADERS,
+          "Content-Type": preferredMime,
+          "Cache-Control": "private, max-age=86400, immutable",
           "X-Voice-Preview-Cache": "HIT",
         },
       });
     }
   } catch {
-    // Cache miss or service role unavailable in local dev — continue to live synthesis.
     adminClient = null;
   }
 
-  // 2. Synthesize a crisp ~3s voice sample via Gemini TTS (`v1beta`).
-  const accentHint = SHADOWING_ACCENT_META[accent].styleHint;
-  const previewPrompt = [
-    `Read this short English voice preview naturally in a ${accentHint} accent at a clear conversational pace.`,
-    `Read ONLY the exact sentence below without adding anything else:`,
-    "",
-    voiceOption.previewText,
-  ].join("\n");
+  // 2. Synthesize live (~0.5s on Deepgram Aura-2 MP3, fallback to Gemini TTS WAV).
+  let audioBuffer: Buffer;
+  let mimeType: "audio/mpeg" | "audio/wav";
+  let cachePath: string;
 
-  let wavBuffer: Buffer;
   try {
-    const ai = getGeminiClient();
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODELS.tts,
-      contents: previewPrompt,
-      config: {
-        httpOptions: { apiVersion: "v1beta" },
-        responseModalities: ["AUDIO"],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: {
-              voiceName: voice,
-            },
-          },
-        },
-      },
+    const synthesized = await synthesizeSpeechWithFallback({
+      text: voiceOption.previewText,
+      voice,
+      accent,
+      isPreview: true,
     });
-
-    const parts = response.candidates?.[0]?.content?.parts ?? [];
-    const audioPart = parts.find((part) => Boolean(part.inlineData?.data));
-    if (!audioPart?.inlineData?.data) {
-      return NextResponse.json(
-        { error: "Voice preview could not be generated right now. Please try again." },
-        { status: 502 },
-      );
-    }
-
-    const rawBytes = Buffer.from(audioPart.inlineData.data, "base64");
-    const normalized = ensureWavAudio(rawBytes, audioPart.inlineData.mimeType);
-    wavBuffer = normalized.buffer;
+    audioBuffer = synthesized.buffer;
+    mimeType = synthesized.mimeType;
+    cachePath = buildPreviewStoragePath(
+      synthesized.engine,
+      voice,
+      accent,
+      synthesized.fileExtension,
+    );
   } catch (err) {
-    const normalized = normalizeGeminiError(err);
-    if (normalized instanceof AiConfigError) {
-      return NextResponse.json(
-        { error: "GEMINI_API_KEY is required for voice previews." },
-        { status: 503 },
-      );
+    if (err instanceof AiConfigError) {
+      return NextResponse.json({ error: err.message }, { status: 503 });
     }
-    if (normalized instanceof AiQuotaError) {
+    if (err instanceof AiQuotaError) {
       return NextResponse.json(
         { error: "Voice preview is temporarily rate-limited. Wait a few seconds and try again." },
         { status: 429 },
       );
     }
     return NextResponse.json(
-      { error: normalized.message || "Could not generate voice preview." },
+      { error: err instanceof Error ? err.message : "Could not generate voice preview." },
       { status: 500 },
     );
   }
 
-  // 3. Persist to shared storage cache (best-effort; never blocks returning the audio).
+  // 3. Persist to shared storage cache (best-effort).
   if (adminClient) {
     await adminClient.storage
       .from("ai-audio")
-      .upload(cachePath, wavBuffer, {
-        contentType: "audio/wav",
+      .upload(cachePath, audioBuffer, {
+        contentType: mimeType,
         upsert: true,
       })
       .catch(() => undefined);
   }
 
-  return new NextResponse(new Uint8Array(wavBuffer), {
+  return new NextResponse(new Uint8Array(audioBuffer), {
     status: 200,
     headers: {
-      ...PREVIEW_CACHE_HEADERS,
+      "Content-Type": mimeType,
+      "Cache-Control": "private, max-age=86400, immutable",
       "X-Voice-Preview-Cache": "MISS",
     },
   });

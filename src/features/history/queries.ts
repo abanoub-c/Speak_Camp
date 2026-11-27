@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { getCampCompletionSummary, getUserCamps } from "@/features/camps/queries";
+import { getCampCompletionSummariesForCamps, getUserCamps } from "@/features/camps/queries";
 import { formatDateKeyShort, getCampDayProgress } from "@/lib/date/camp-days";
 import { getLocalToday } from "@/lib/date/tz";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -131,25 +131,7 @@ export const getHistoryPageData = cache(
     const page = Math.max(1, Math.floor(filters.page ?? 1));
     const offset = (page - 1) * PAGE_SIZE;
 
-    // Fetch camps, categories, and user_stats in parallel
-    const [allCamps, { data: categoryRows }, { data: statsRow }] = await Promise.all([
-      getUserCamps(timezone),
-      supabase
-        .from("categories")
-        .select("id, name, icon")
-        .or(`user_id.is.null,user_id.eq.${userId}`)
-        .order("name", { ascending: true }),
-      supabase
-        .from("user_stats")
-        .select("total_practice_seconds, total_sessions")
-        .eq("user_id", userId)
-        .maybeSingle(),
-    ]);
-
-    const campMap = new Map(allCamps.map((c) => [c.id, c]));
-    const categoryMap = new Map((categoryRows ?? []).map((cat) => [cat.id, cat]));
-
-    // Build filtered sessions query
+    // Build filtered sessions query so it executes in parallel with camps, categories & stats (Batch 1)
     let sessionsQuery = supabase
       .from("practice_sessions")
       .select(
@@ -190,39 +172,59 @@ export const getHistoryPageData = cache(
       sessionsQuery = sessionsQuery.or(`topic.ilike.%${escaped}%,notes.ilike.%${escaped}%`);
     }
 
-    const { data: sessionRows, count } = await sessionsQuery
-      .order("started_at", { ascending: false })
-      .range(offset, offset + PAGE_SIZE - 1);
+    // Batch 1: fetch camps, categories, stats, and filtered sessions page in parallel
+    const [allCamps, { data: categoryRows }, { data: statsRow }, { data: sessionRows, count }] =
+      await Promise.all([
+        getUserCamps(timezone),
+        supabase
+          .from("categories")
+          .select("id, name, icon")
+          .or(`user_id.is.null,user_id.eq.${userId}`)
+          .order("name", { ascending: true }),
+        supabase
+          .from("user_stats")
+          .select("total_practice_seconds, total_sessions")
+          .eq("user_id", userId)
+          .maybeSingle(),
+        sessionsQuery
+          .order("started_at", { ascending: false })
+          .range(offset, offset + PAGE_SIZE - 1),
+      ]);
+
+    const campMap = new Map(allCamps.map((c) => [c.id, c]));
+    const categoryMap = new Map((categoryRows ?? []).map((cat) => [cat.id, cat]));
 
     const rows = sessionRows ?? [];
     const sessionIds = rows.map((r) => r.id);
 
-    // Fetch recordings & key metric_results for the visible page of sessions
-    const [{ data: recordingRows }, { data: metricRows }] =
+    // Batch 2: fetch recordings, key metric_results, and batched camp completion summaries in parallel
+    const [{ data: recordingRows }, { data: metricRows }, campCompletionMap] = await Promise.all([
       sessionIds.length > 0
-        ? await Promise.all([
-            supabase
-              .from("recordings")
-              .select("id, session_id, round_index, duration_seconds, transcript, status")
-              .eq("user_id", userId)
-              .in("session_id", sessionIds)
-              .order("round_index", { ascending: true }),
-            supabase
-              .from("metric_results")
-              .select("session_id, recording_id, metric_key, value")
-              .eq("user_id", userId)
-              .in("session_id", sessionIds)
-              .in("metric_key", [
-                "wpm",
-                "long_pauses_per_min",
-                "fillers_per_min",
-                "grammar_score",
-                "pron_score",
-                "rt_wpm_gain",
-                "shadow_accuracy",
-              ]),
-          ])
-        : [{ data: [] }, { data: [] }];
+        ? supabase
+            .from("recordings")
+            .select("id, session_id, round_index, duration_seconds, transcript, status")
+            .eq("user_id", userId)
+            .in("session_id", sessionIds)
+            .order("round_index", { ascending: true })
+        : Promise.resolve({ data: [] }),
+      sessionIds.length > 0
+        ? supabase
+            .from("metric_results")
+            .select("session_id, recording_id, metric_key, value")
+            .eq("user_id", userId)
+            .in("session_id", sessionIds)
+            .in("metric_key", [
+              "wpm",
+              "long_pauses_per_min",
+              "fillers_per_min",
+              "grammar_score",
+              "pron_score",
+              "rt_wpm_gain",
+              "shadow_accuracy",
+            ])
+        : Promise.resolve({ data: [] }),
+      getCampCompletionSummariesForCamps(allCamps, localToday),
+    ]);
 
     const recordingsBySession = new Map<string, HistoryRecordingPreview[]>();
     for (const rec of recordingRows ?? []) {
@@ -294,30 +296,28 @@ export const getHistoryPageData = cache(
       };
     });
 
-    // Build camp summaries with completion rings
-    const campSummaries: HistoryCampSummaryItem[] = await Promise.all(
-      allCamps.map(async (camp) => {
-        const comp = await getCampCompletionSummary(camp, localToday);
-        const prog = getCampDayProgress(camp, localToday, comp.completedDateKeys);
-        return {
-          id: camp.id,
-          name: camp.name,
-          emoji: camp.emoji,
-          color: camp.color,
-          effectiveStatus: camp.effective_status,
-          startDate: camp.start_date,
-          endDate: camp.end_date,
-          numDays: camp.num_days,
-          completedDaysCount: prog.completedDaysCount,
-          totalPracticeDays: prog.totalPracticeDays,
-          completionPercent: prog.completionPercent,
-          dayLabel: prog.dayLabel,
-          ringSublabel: prog.ringSublabel,
-          exerciseTypes: camp.exercises.map((e) => e.exercise_type),
-          goalsCount: camp.goals.length,
-        };
-      }),
-    );
+    // Build camp summaries with completion rings (computed from single batched query above)
+    const campSummaries: HistoryCampSummaryItem[] = allCamps.map((camp) => {
+      const comp = campCompletionMap.get(camp.id);
+      const prog = getCampDayProgress(camp, localToday, comp?.completedDateKeys ?? []);
+      return {
+        id: camp.id,
+        name: camp.name,
+        emoji: camp.emoji,
+        color: camp.color,
+        effectiveStatus: camp.effective_status,
+        startDate: camp.start_date,
+        endDate: camp.end_date,
+        numDays: camp.num_days,
+        completedDaysCount: prog.completedDaysCount,
+        totalPracticeDays: prog.totalPracticeDays,
+        completionPercent: prog.completionPercent,
+        dayLabel: prog.dayLabel,
+        ringSublabel: prog.ringSublabel,
+        exerciseTypes: camp.exercises.map((e) => e.exercise_type),
+        goalsCount: camp.goals.length,
+      };
+    });
 
     const totalCount = count ?? rows.length;
 

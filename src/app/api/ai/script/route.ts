@@ -9,6 +9,7 @@ import {
   GEMINI_MODELS,
   getConfiguredAiProviders,
   getDefaultAiProviderMode,
+  getGeminiFastThinkingConfig,
   isQuotaOrRateLimitError,
 } from "@/lib/ai/models";
 import {
@@ -27,6 +28,7 @@ export const maxDuration = 30;
 async function generateWithGemini(userPrompt: string): Promise<{ text: string; provider: string }> {
   const ai = getGeminiClient();
   try {
+    const thinkingConfig = getGeminiFastThinkingConfig(GEMINI_MODELS.analysis);
     const response = await ai.models.generateContent({
       model: GEMINI_MODELS.analysis,
       contents: userPrompt,
@@ -35,6 +37,7 @@ async function generateWithGemini(userPrompt: string): Promise<{ text: string; p
         responseMimeType: "application/json",
         responseSchema: GEMINI_SHADOWING_SCRIPT_SCHEMA,
         temperature: 0.7,
+        ...(thinkingConfig ? { thinkingConfig } : {}),
       },
     });
     const text = response.text?.trim() ?? "";

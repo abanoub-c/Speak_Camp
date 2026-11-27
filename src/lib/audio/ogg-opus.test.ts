@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeOggCrc32,
   getOpusPacketSamples48k,
+  prepareAudioChunksForAzureSpeech,
   prepareAudioForAzureSpeech,
   remuxWebmOpusToOggOpus,
 } from "./ogg-opus";
@@ -100,5 +101,21 @@ describe("ogg-opus remuxer & Azure audio preparer", () => {
 
     const mp4 = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]);
     expect(prepareAudioForAzureSpeech(mp4, "audio/mp4")).toBeNull();
+  });
+
+  it("chunks >60s WAV recordings into valid <=48s WAV segments for Azure Speech", () => {
+    // 100 seconds of 8 kHz 16-bit mono PCM = 1,600,000 bytes
+    const longWav = wrapPcmAsWav(Buffer.alloc(1_600_000), { sampleRate: 8000 });
+    const chunks = prepareAudioChunksForAzureSpeech(longWav, "audio/wav", 48);
+    expect(chunks).not.toBeNull();
+    expect(chunks!).toHaveLength(3); // 48s + 48s + 4s
+    expect(chunks![0]!.startSec).toBe(0);
+    expect(chunks![0]!.endSec).toBe(48);
+    expect(chunks![1]!.startSec).toBe(48);
+    expect(chunks![1]!.endSec).toBe(96);
+    expect(chunks![2]!.durationSec).toBe(4);
+    for (const chunk of chunks!) {
+      expect(chunk.buffer.subarray(0, 4).toString("ascii")).toBe("RIFF");
+    }
   });
 });

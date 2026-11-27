@@ -12,6 +12,7 @@ import {
   AiConfigError,
   GEMINI_MODELS,
   getConfiguredAiProviders,
+  getGeminiFastThinkingConfig,
   isQuotaOrRateLimitError,
 } from "../models";
 import {
@@ -86,6 +87,7 @@ const geminiJsonBackend: JsonLlmBackend = {
   async runRaw(systemPrompt, userPrompt, geminiSchema, temperature) {
     const ai = getGeminiClient();
     try {
+      const thinkingConfig = getGeminiFastThinkingConfig(GEMINI_MODELS.analysis);
       const response = await ai.models.generateContent({
         model: GEMINI_MODELS.analysis,
         contents: [userPrompt],
@@ -94,6 +96,7 @@ const geminiJsonBackend: JsonLlmBackend = {
           responseMimeType: "application/json",
           responseSchema: geminiSchema,
           temperature,
+          ...(thinkingConfig ? { thinkingConfig } : {}),
         },
       });
       const text = response.text?.trim();

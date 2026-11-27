@@ -64,6 +64,7 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
   const [quotaUsed, setQuotaUsed] = React.useState(initialData.dailyQuotaUsed);
   const [shopCredits, setShopCredits] = React.useState(initialData.shopAiCredits);
   const quotaLimit = initialData.dailyQuotaLimit;
+  const hasTtsProvider = initialData.aiProviders.deepgram || initialData.aiProviders.gemini;
   const quotaRemaining = Math.max(0, quotaLimit - quotaUsed);
   const totalAvailableGenerations = quotaRemaining + shopCredits;
 
@@ -149,7 +150,7 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
         return;
       }
 
-      if (!initialData.aiProviders.gemini) {
+      if (!hasTtsProvider) {
         return;
       }
 
@@ -229,7 +230,7 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
         }
       }
     },
-    [accent, initialData.aiProviders.gemini, previewState, stopVoicePreview, voice],
+    [accent, hasTtsProvider, previewState, stopVoicePreview, voice],
   );
 
   const activeCamp = React.useMemo(
@@ -481,15 +482,15 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
         </Card>
       )}
 
-      {/* Missing Gemini key warning */}
-      {!initialData.aiProviders.gemini && (
+      {/* Missing TTS key warning */}
+      {!hasTtsProvider && (
         <Card className="border-warning/40 bg-warning/10 p-4">
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
             <p className="text-[13px] text-text">
-              <code className="font-mono">GEMINI_API_KEY</code> is required for Gemini TTS voice
-              synthesis. Add it to <code className="font-mono">.env.local</code> and restart the
-              server.
+              Add <code className="font-mono">DEEPGRAM_API_KEY</code> (recommended, Aura-2 fast MP3)
+              or <code className="font-mono">GEMINI_API_KEY</code> in{" "}
+              <code className="font-mono">.env.local</code> to enable AI voice synthesis.
             </p>
           </div>
         </Card>
@@ -717,7 +718,12 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
                 <Button
                   type="button"
                   size="sm"
-                  disabled={isBusy || quotaRemaining <= 0 || draftScript.trim().length < 20}
+                  disabled={
+                    isBusy ||
+                    totalAvailableGenerations <= 0 ||
+                    !hasTtsProvider ||
+                    draftScript.trim().length < 20
+                  }
                   onClick={() => void synthesizeVoice(draftScript, draftTitle || topic)}
                 >
                   {generatingStage === "tts" ? (
@@ -759,7 +765,7 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
               <Button
                 type="submit"
                 size="md"
-                disabled={isBusy || quotaRemaining <= 0 || !initialData.aiProviders.gemini}
+                disabled={isBusy || totalAvailableGenerations <= 0 || !hasTtsProvider}
               >
                 {generatingStage === "script" ? (
                   <>

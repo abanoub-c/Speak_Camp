@@ -1,14 +1,22 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
 import { AVAILABLE_THEMES, type AppTheme } from "@/components/providers/ThemeProvider";
-import { GamificationCelebrationHost } from "@/components/gamification/GamificationCelebrationHost";
 import { InstallPromptBanner } from "@/components/pwa/InstallPromptBanner";
 import type { ShellUser } from "@/types/domain";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { BottomNav } from "./BottomNav";
+
+const GamificationCelebrationHost = dynamic(
+  () =>
+    import("@/components/gamification/GamificationCelebrationHost").then(
+      (m) => m.GamificationCelebrationHost,
+    ),
+  { ssr: false },
+);
 
 export interface AppShellProps {
   children: React.ReactNode;

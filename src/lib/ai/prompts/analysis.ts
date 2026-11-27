@@ -55,14 +55,24 @@ Return ONLY a JSON object with this exact shape:
 }`;
 }
 
-export function buildGeminiPronunciationPrompt(transcript: string): string {
+export function buildGeminiPronunciationPrompt(
+  transcript: string,
+  lowConfidenceHints?: readonly { word: string; confidencePct: number }[],
+): string {
+  const hintBlock =
+    lowConfidenceHints && lowConfidenceHints.length > 0
+      ? `\nAcoustic recognizer low-confidence hints (pay extra attention to whether these words were mispronounced or mumbled):\n${lowConfidenceHints
+          .map((h) => `- "${h.word}" (${h.confidencePct}% acoustic confidence)`)
+          .join("\n")}\n`
+      : "";
+
   return `Listen carefully to this English learner's audio recording alongside their verbatim transcript and estimate their pronunciation quality.
 
 Transcript:
 """
 ${transcript}
 """
-
+${hintBlock}
 Score each dimension from 0 to 100:
 - pronScore: overall pronunciation clarity & intelligibility
 - pronAccuracy: phoneme and vowel/consonant articulation accuracy

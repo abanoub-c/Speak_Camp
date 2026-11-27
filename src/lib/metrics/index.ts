@@ -9,7 +9,7 @@ import { calculateFillerMetrics, type ResolvedFillerMatch } from "./fillers";
 import { calculateGrammarMetrics } from "./grammar";
 import { calculateMattr } from "./lexical";
 import { calculateMeanLengthOfRun } from "./mlr";
-import { calculatePauseMetrics } from "./pauses";
+import { calculatePauseMetrics, fusePausesWithWordTimings } from "./pauses";
 import { calculateStructureMetrics } from "./structure";
 import { countSpokenWords, extractSpokenWords } from "./tokens";
 import {
@@ -64,8 +64,11 @@ export interface ComputedRecordingMetrics {
   coherenceScore: number;
   linkersCount: number;
 
-  // Matched spans for highlighting
+  // Matched spans & fused timeline metadata
   fillerMatches: ResolvedFillerMatch[];
+  effectivePauses: PauseSegment[];
+  trimmedDurationSec: number;
+  pauseSource: "word_vad_fused" | "vad";
 }
 
 export interface MetricResultEntry {
@@ -89,11 +92,13 @@ export function computeRecordingMetrics(
 ): ComputedRecordingMetrics {
   const spokenWords = extractSpokenWords(input.transcript);
   const wordCount = spokenWords.length || countSpokenWords(input.transcript);
-  const durationSec = Math.max(0, input.trimmedDurationSec);
+  const rawDurationSec = Math.max(0, input.trimmedDurationSec);
+  const fusedTimeline = fusePausesWithWordTimings(input.pauses, input.words, rawDurationSec);
+  const durationSec = fusedTimeline.trimmedDurationSec;
   const durationMin = durationSec / 60;
 
   const pauseMetrics = calculatePauseMetrics(
-    input.pauses,
+    fusedTimeline.pauses,
     durationSec,
     input.longPauseMs ?? LONG_PAUSE_DEFAULT_MS,
   );
@@ -101,7 +106,7 @@ export function computeRecordingMetrics(
   const wpm = calculateWpm(wordCount, durationSec);
   const articulationRate = calculateArticulationRate(wordCount, pauseMetrics.speakingTimeSec);
   const phonationRatio = calculatePhonationRatio(pauseMetrics.speakingTimeSec, durationSec);
-  const mlr = calculateMeanLengthOfRun(wordCount, input.pauses, input.words);
+  const mlr = calculateMeanLengthOfRun(wordCount, fusedTimeline.pauses, input.words);
 
   const fillerMetrics = calculateFillerMetrics({
     transcript: input.transcript,
@@ -163,6 +168,9 @@ export function computeRecordingMetrics(
     coherenceScore,
     linkersCount,
     fillerMatches: fillerMetrics.matches,
+    effectivePauses: fusedTimeline.pauses,
+    trimmedDurationSec: durationSec,
+    pauseSource: fusedTimeline.source,
   };
 }
 

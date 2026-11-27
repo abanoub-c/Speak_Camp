@@ -1,17 +1,16 @@
 import { NextResponse } from "next/server";
 import { consumeShopAiCredit } from "@/features/gamification/engine";
 import { getUserEquippedAndCredits } from "@/features/gamification/queries";
+import { AI_TTS_DAILY_FREE_QUOTA } from "@/features/shadowing/constants";
 import {
-  AI_SPEED_OPTIONS,
-  AI_TTS_DAILY_FREE_QUOTA,
-  SHADOWING_ACCENT_META,
-} from "@/features/shadowing/constants";
-import { buildAiClipWordTimings } from "@/features/shadowing/lib/word-timings";
+  alignScriptWithSttWords,
+  buildAiClipWordTimings,
+} from "@/features/shadowing/lib/word-timings";
 import { mapAiClipRow } from "@/features/shadowing/queries";
 import { generateTtsSchema } from "@/features/shadowing/schemas";
-import { getGeminiClient, normalizeGeminiError } from "@/lib/ai/gemini";
-import { AiConfigError, AiQuotaError, GEMINI_MODELS } from "@/lib/ai/models";
-import { ensureWavAudio } from "@/lib/audio/wav";
+import { AiConfigError, AiQuotaError, getConfiguredAiProviders } from "@/lib/ai/models";
+import { DeepgramSttProvider } from "@/lib/ai/providers/stt";
+import { synthesizeSpeechWithFallback } from "@/lib/ai/providers/tts";
 import { getLocalToday } from "@/lib/date/tz";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
@@ -21,9 +20,10 @@ export const maxDuration = 60;
 
 /**
  * POST /api/ai/tts
- * Synthesizes a 1-minute shadowing clip using Gemini TTS (`gemini-2.5-flash-preview-tts`),
- * wraps PCM into WAV, stores privately in `ai-audio`, enforces `ai_usage` daily quota (3/day),
- * and returns the persisted `AiClipRecord` with a 1-hour signed audio URL.
+ * Synthesizes a 1-minute shadowing clip using Deepgram Aura-2 primary (<1s, compact MP3)
+ * with automatic Gemini TTS fallback, runs fast Nova-3 word alignment for exact karaoke
+ * timestamps when Deepgram is configured, stores privately in `ai-audio`, enforces `ai_usage`
+ * daily quota (3/day + Shop credits), and returns the persisted `AiClipRecord`.
  */
 export async function POST(request: Request) {
   if (!isSupabaseConfigured()) {
@@ -104,70 +104,62 @@ export async function POST(request: Request) {
     }
   }
 
-  const accentHint = SHADOWING_ACCENT_META[accent].styleHint;
-  const speedOption =
-    AI_SPEED_OPTIONS.find((opt) => Math.abs(opt.value - speed) < 0.08) ?? AI_SPEED_OPTIONS[1]!;
-
-  const ttsPrompt = [
-    `Read the following English shadowing script aloud naturally in a ${accentHint} accent, ${speedOption.promptHint}.`,
-    `Read ONLY the exact script text below with clear articulation and natural phrasing. Do not add any intro or commentary:`,
-    "",
-    script,
-  ].join("\n");
-
   let audioBuffer: Buffer;
+  let audioMimeType: "audio/mpeg" | "audio/wav";
+  let fileExtension: "mp3" | "wav";
   let audioDurationSec: number;
+  let ttsProvider: string;
 
   try {
-    const ai = getGeminiClient();
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODELS.tts,
-      contents: ttsPrompt,
-      config: {
-        httpOptions: { apiVersion: "v1beta" },
-        responseModalities: ["AUDIO"],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: {
-              voiceName: voice,
-            },
-          },
-        },
-      },
+    const synthesized = await synthesizeSpeechWithFallback({
+      text: script,
+      voice,
+      accent,
+      speed,
     });
-
-    const parts = response.candidates?.[0]?.content?.parts ?? [];
-    const audioPart = parts.find(
-      (part) => Boolean(part.inlineData?.data),
-    );
-
-    if (!audioPart?.inlineData?.data) {
-      return NextResponse.json(
-        { error: "Gemini TTS did not return audio bytes. Please try again or pick another voice." },
-        { status: 502 },
-      );
-    }
-
-    const rawBytes = Buffer.from(audioPart.inlineData.data, "base64");
-    const normalizedWav = ensureWavAudio(rawBytes, audioPart.inlineData.mimeType);
-    audioBuffer = normalizedWav.buffer;
-    audioDurationSec = normalizedWav.durationSeconds;
+    audioBuffer = synthesized.buffer;
+    audioMimeType = synthesized.mimeType;
+    fileExtension = synthesized.fileExtension;
+    audioDurationSec = synthesized.estimatedDurationSec;
+    ttsProvider = synthesized.provider;
   } catch (err) {
-    const normalized = normalizeGeminiError(err);
-    if (normalized instanceof AiConfigError) {
-      return NextResponse.json(
-        { error: "GEMINI_API_KEY is required for AI 1-minute voice synthesis." },
-        { status: 503 },
-      );
+    if (err instanceof AiConfigError) {
+      return NextResponse.json({ error: err.message }, { status: 503 });
     }
-    if (normalized instanceof AiQuotaError) {
+    if (err instanceof AiQuotaError) {
       return NextResponse.json(
-        { error: "Gemini TTS rate limit or quota reached. Please wait a moment and try again." },
+        { error: "AI TTS rate limit or quota reached. Please wait a moment and try again." },
         { status: 429 },
       );
     }
     return NextResponse.json(
-      { error: normalized.message || "AI voice synthesis failed." },
+      { error: err instanceof Error ? err.message : "AI voice synthesis failed." },
+      { status: 500 },
+    );
+  }
+
+  // Run fast Deepgram Nova-3 forced alignment (~0.8s) in parallel with Storage upload
+  // so karaoke word highlighting & sentence looping are millisecond-exact.
+  const clipId = crypto.randomUUID();
+  const audioPath = `${user.id}/${clipId}.${fileExtension}`;
+  const configured = getConfiguredAiProviders();
+
+  const [uploadResult, alignmentResult] = await Promise.all([
+    supabase.storage.from("ai-audio").upload(audioPath, audioBuffer, {
+      contentType: audioMimeType,
+      upsert: true,
+    }),
+    configured.deepgram
+      ? new DeepgramSttProvider()
+          .transcribe(audioBuffer, audioMimeType)
+          .then((stt) => alignScriptWithSttWords(script, stt.words, audioDurationSec))
+          .catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  if (uploadResult.error) {
+    return NextResponse.json(
+      { error: `Could not store AI audio clip: ${uploadResult.error.message}` },
       { status: 500 },
     );
   }
@@ -175,6 +167,7 @@ export async function POST(request: Request) {
   if (requiresShopCredit) {
     const creditRes = await consumeShopAiCredit(user.id, "ai-voice-credits-5");
     if (!creditRes.consumed) {
+      await supabase.storage.from("ai-audio").remove([audioPath]).catch(() => undefined);
       return NextResponse.json(
         {
           error: `You've used all ${AI_TTS_DAILY_FREE_QUOTA} free AI voice generations for today. Grab an AI Voice Credits (+5) pack in the Shop or wait until midnight in your timezone.`,
@@ -190,24 +183,12 @@ export async function POST(request: Request) {
     remainingShopCredits = creditRes.remaining;
   }
 
-  const clipId = crypto.randomUUID();
-  const audioPath = `${user.id}/${clipId}.wav`;
-
-  const { error: uploadErr } = await supabase.storage
-    .from("ai-audio")
-    .upload(audioPath, audioBuffer, {
-      contentType: "audio/wav",
-      upsert: true,
-    });
-
-  if (uploadErr) {
-    return NextResponse.json(
-      { error: `Could not store AI audio clip: ${uploadErr.message}` },
-      { status: 500 },
-    );
+  const wordTimings = alignmentResult
+    ? alignmentResult.timings
+    : buildAiClipWordTimings(script, audioDurationSec);
+  if (alignmentResult) {
+    audioDurationSec = alignmentResult.durationSeconds;
   }
-
-  const wordTimings = buildAiClipWordTimings(script, audioDurationSec);
 
   const { data: insertedClip, error: insertErr } = await supabase
     .from("ai_clips")
@@ -261,6 +242,8 @@ export async function POST(request: Request) {
   return NextResponse.json(
     {
       clip: mapAiClipRow(insertedClip, signed?.signedUrl ?? null),
+      provider: ttsProvider,
+      alignmentExact: Boolean(alignmentResult?.exact),
       quota: {
         used: nextCount,
         limit: AI_TTS_DAILY_FREE_QUOTA,

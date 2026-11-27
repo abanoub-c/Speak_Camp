@@ -45,7 +45,9 @@ export function AiClipPlayer({
   const [isPlaying, setIsPlaying] = React.useState(false);
   const [currentTime, setCurrentTime] = React.useState(0);
   const [duration, setDuration] = React.useState(Math.max(1, clip.duration_seconds));
-  const [playbackRate, setPlaybackRate] = React.useState<number>(1);
+  const initialRate =
+    clip.audio_path.endsWith(".mp3") && clip.speed >= 0.5 && clip.speed <= 1.25 ? clip.speed : 1;
+  const [playbackRate, setPlaybackRate] = React.useState<number>(initialRate);
   const [loopA, setLoopA] = React.useState<number | null>(null);
   const [loopB, setLoopB] = React.useState<number | null>(null);
   const [loopActive, setLoopActive] = React.useState(false);
@@ -61,10 +63,13 @@ export function AiClipPlayer({
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(Math.max(1, clip.duration_seconds));
+    const nextRate =
+      clip.audio_path.endsWith(".mp3") && clip.speed >= 0.5 && clip.speed <= 1.25 ? clip.speed : 1;
+    setPlaybackRate(nextRate);
     setLoopA(null);
     setLoopB(null);
     setLoopActive(false);
-  }, [clip.id, clip.duration_seconds]);
+  }, [clip.id, clip.duration_seconds, clip.audio_path, clip.speed]);
 
   React.useEffect(() => {
     const el = audioRef.current;

@@ -7,6 +7,7 @@ import { generateJsonWithGroq } from "../groq";
 import {
   GEMINI_MODELS,
   getConfiguredAiProviders,
+  getGeminiFastThinkingConfig,
   isQuotaOrRateLimitError,
 } from "../models";
 import { coerceStringArray, extractStringFromUnknown, parseJsonLoose } from "../schemas";
@@ -119,6 +120,7 @@ export async function evaluateContentRetentionWithFallback(
       if (backend === "gemini") {
         const ai = getGeminiClient();
         try {
+          const thinkingConfig = getGeminiFastThinkingConfig(GEMINI_MODELS.analysis);
           const response = await ai.models.generateContent({
             model: GEMINI_MODELS.analysis,
             contents: [userPrompt],
@@ -127,6 +129,7 @@ export async function evaluateContentRetentionWithFallback(
               responseMimeType: "application/json",
               responseSchema: GEMINI_RETENTION_SCHEMA,
               temperature: 0.15,
+              ...(thinkingConfig ? { thinkingConfig } : {}),
             },
           });
           rawText = response.text?.trim() ?? "";

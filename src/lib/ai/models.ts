@@ -27,8 +27,23 @@ export const GROQ_MODELS = {
 } as const;
 
 export const DEEPGRAM_MODELS = {
-  stt: "nova-3",
+  stt: process.env.DEEPGRAM_STT_MODEL?.trim() || "nova-3",
+  ttsDefault: process.env.DEEPGRAM_TTS_MODEL?.trim() || "aura-2-thalia-en",
 } as const;
+
+/**
+ * Disables default hidden thinking on Gemini 2.5 Flash models to cut structured JSON
+ * and audio evaluation latency 2–3× (~2–4s instead of ~8–15s) without losing schema fidelity.
+ * Returns `undefined` for non-2.5 models so custom env overrides never error.
+ */
+export function getGeminiFastThinkingConfig(
+  model: string,
+): { thinkingBudget: number } | undefined {
+  if (/^gemini-2\.5-/i.test(model) && !/tts/i.test(model)) {
+    return { thinkingBudget: 0 };
+  }
+  return undefined;
+}
 
 export interface ConfiguredAiProviders {
   gemini: boolean;

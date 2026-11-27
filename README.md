@@ -80,7 +80,7 @@ SpeakCamp is engineered to run **100% free on Vercel Hobby + Supabase Free**:
      - `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT=mailto:you@example.com`
    - **Optional (Phoneme-level pronunciation + scripted shadowing):**
      - `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` (e.g. `eastus`), optional `AZURE_SPEECH_LANGUAGE=en-US`
-   - **Optional (Word-level timestamps STT):**
+   - **Recommended (Nova-3 verbatim STT, word-timestamp pause/WPM fusion & Aura-2 fast MP3 TTS — $200 free credit, no card):**
      - `DEEPGRAM_API_KEY`
 4. **Configure Supabase Auth Redirect URLs:**
    - In Supabase Dashboard → **Authentication → URL Configuration**:

@@ -213,6 +213,77 @@ export interface CampCompletionSummary {
   todayRepeatTalkSessions: number;
 }
 
+export interface CampCompletionSessionRow {
+  camp_id?: string | null;
+  local_date: string;
+  exercise_type: string;
+  duration_seconds: number;
+}
+
+/**
+ * Pure helper computing completed/partial practice days for a camp from its finished session rows.
+ */
+export function computeCampCompletionFromRows(
+  camp: CampWithDetails,
+  rows: readonly CampCompletionSessionRow[],
+  localToday: string,
+): CampCompletionSummary {
+  const byDate = new Map<string, { shadowingSeconds: number; repeatTalkCount: number }>();
+
+  for (const row of rows) {
+    const entry = byDate.get(row.local_date) ?? {
+      shadowingSeconds: 0,
+      repeatTalkCount: 0,
+    };
+    if (row.exercise_type === "shadowing") {
+      entry.shadowingSeconds += Math.max(0, row.duration_seconds);
+    } else if (row.exercise_type === "repeat_talk") {
+      entry.repeatTalkCount += 1;
+    }
+    byDate.set(row.local_date, entry);
+  }
+
+  const shadowingEx = camp.exercises.find((e) => e.exercise_type === "shadowing");
+  const rtEx = camp.exercises.find((e) => e.exercise_type === "repeat_talk");
+
+  const completionMap: Record<string, "done" | "partial"> = {};
+  const completedDateKeys: string[] = [];
+
+  for (const [dateKey, stats] of byDate.entries()) {
+    let requiredTasks = 0;
+    let doneTasks = 0;
+    let anyProgress = false;
+
+    if (shadowingEx?.exercise_type === "shadowing") {
+      requiredTasks += 1;
+      const mins = Math.round(stats.shadowingSeconds / 60);
+      if (mins > 0) anyProgress = true;
+      if (mins >= shadowingEx.settings.dailyMinutes) doneTasks += 1;
+    }
+
+    if (rtEx?.exercise_type === "repeat_talk") {
+      requiredTasks += 1;
+      if (stats.repeatTalkCount > 0) anyProgress = true;
+      if (stats.repeatTalkCount >= rtEx.settings.sessionsPerDay) doneTasks += 1;
+    }
+
+    if (requiredTasks > 0 && doneTasks >= requiredTasks) {
+      completionMap[dateKey] = "done";
+      completedDateKeys.push(dateKey);
+    } else if (anyProgress || doneTasks > 0) {
+      completionMap[dateKey] = "partial";
+    }
+  }
+
+  const todayStats = byDate.get(localToday);
+  return {
+    completionMap,
+    completedDateKeys,
+    todayShadowingMinutes: todayStats ? Math.round(todayStats.shadowingSeconds / 60) : 0,
+    todayRepeatTalkSessions: todayStats ? todayStats.repeatTalkCount : 0,
+  };
+}
+
 /**
  * Evaluates completed & partial practice days for a camp from its finished `practice_sessions`.
  */
@@ -246,62 +317,51 @@ export const getCampCompletionSummary = cache(
       .eq("camp_id", camp.id)
       .eq("status", "done");
 
-    const byDate = new Map<
-      string,
-      { shadowingSeconds: number; repeatTalkCount: number }
-    >();
-
-    for (const row of rows ?? []) {
-      const entry = byDate.get(row.local_date) ?? {
-        shadowingSeconds: 0,
-        repeatTalkCount: 0,
-      };
-      if (row.exercise_type === "shadowing") {
-        entry.shadowingSeconds += Math.max(0, row.duration_seconds);
-      } else if (row.exercise_type === "repeat_talk") {
-        entry.repeatTalkCount += 1;
-      }
-      byDate.set(row.local_date, entry);
-    }
-
-    const shadowingEx = camp.exercises.find((e) => e.exercise_type === "shadowing");
-    const rtEx = camp.exercises.find((e) => e.exercise_type === "repeat_talk");
-
-    const completionMap: Record<string, "done" | "partial"> = {};
-    const completedDateKeys: string[] = [];
-
-    for (const [dateKey, stats] of byDate.entries()) {
-      let requiredTasks = 0;
-      let doneTasks = 0;
-      let anyProgress = false;
-
-      if (shadowingEx?.exercise_type === "shadowing") {
-        requiredTasks += 1;
-        const mins = Math.round(stats.shadowingSeconds / 60);
-        if (mins > 0) anyProgress = true;
-        if (mins >= shadowingEx.settings.dailyMinutes) doneTasks += 1;
-      }
-
-      if (rtEx?.exercise_type === "repeat_talk") {
-        requiredTasks += 1;
-        if (stats.repeatTalkCount > 0) anyProgress = true;
-        if (stats.repeatTalkCount >= rtEx.settings.sessionsPerDay) doneTasks += 1;
-      }
-
-      if (requiredTasks > 0 && doneTasks >= requiredTasks) {
-        completionMap[dateKey] = "done";
-        completedDateKeys.push(dateKey);
-      } else if (anyProgress || doneTasks > 0) {
-        completionMap[dateKey] = "partial";
-      }
-    }
-
-    const todayStats = byDate.get(localToday);
-    return {
-      completionMap,
-      completedDateKeys,
-      todayShadowingMinutes: todayStats ? Math.round(todayStats.shadowingSeconds / 60) : 0,
-      todayRepeatTalkSessions: todayStats ? todayStats.repeatTalkCount : 0,
-    };
+    return computeCampCompletionFromRows(camp, rows ?? [], localToday);
   },
 );
+
+/**
+ * Batched alternative to `getCampCompletionSummary` for lists of camps (eliminates N+1 queries).
+ */
+export async function getCampCompletionSummariesForCamps(
+  camps: readonly CampWithDetails[],
+  localToday: string,
+): Promise<Map<string, CampCompletionSummary>> {
+  const result = new Map<string, CampCompletionSummary>();
+  if (camps.length === 0 || !isSupabaseConfigured()) {
+    return result;
+  }
+
+  const supabase = await createClient();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const userId = claimsData?.claims?.sub;
+  if (!userId) {
+    return result;
+  }
+
+  const campIds = camps.map((c) => c.id);
+  const { data: rows } = await supabase
+    .from("practice_sessions")
+    .select("camp_id, local_date, exercise_type, duration_seconds")
+    .eq("user_id", userId)
+    .in("camp_id", campIds)
+    .eq("status", "done");
+
+  const rowsByCamp = new Map<string, CampCompletionSessionRow[]>();
+  for (const row of rows ?? []) {
+    if (!row.camp_id) continue;
+    const list = rowsByCamp.get(row.camp_id) ?? [];
+    list.push(row);
+    rowsByCamp.set(row.camp_id, list);
+  }
+
+  for (const camp of camps) {
+    result.set(
+      camp.id,
+      computeCampCompletionFromRows(camp, rowsByCamp.get(camp.id) ?? [], localToday),
+    );
+  }
+
+  return result;
+}
