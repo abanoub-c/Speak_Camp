@@ -702,13 +702,13 @@ export async function finalizeLevelTest(
         .from("points_ledger")
         .select("id", { count: "exact", head: true })
         .eq("user_id", params.userId)
-        .eq("reason", "level_test_complete")
+        .like("idempotency_key", "level_test:%")
         .gte("created_at", sevenDaysAgo);
 
       if ((recentRewarded ?? 0) === 0) {
         const basePts =
           test.mode === "full" ? POINTS_RULES.LEVEL_TEST_FULL : POINTS_RULES.LEVEL_TEST_QUICK;
-        const { data: rpcRows } = await admin.rpc("award_points", {
+        const primaryRes = await admin.rpc("award_points", {
           p_user_id: params.userId,
           p_amount: basePts,
           p_reason: "level_test_complete",
@@ -716,6 +716,19 @@ export async function finalizeLevelTest(
           p_idempotency_key: `level_test:${test.id}`,
           p_apply_double_points: true,
         });
+        let rpcRows = primaryRes.data;
+        // Fallback to `session_complete` if `points_ledger_reason_check` has not been expanded yet
+        if (primaryRes.error) {
+          const fallbackRes = await admin.rpc("award_points", {
+            p_user_id: params.userId,
+            p_amount: basePts,
+            p_reason: "session_complete",
+            p_ref_id: test.id,
+            p_idempotency_key: `level_test:${test.id}`,
+            p_apply_double_points: true,
+          });
+          rpcRows = fallbackRes.data;
+        }
         if (Array.isArray(rpcRows) && rpcRows[0]) {
           const row = rpcRows[0] as { awarded_amount?: number; duplicate_skipped?: boolean };
           if (!row.duplicate_skipped && typeof row.awarded_amount === "number") {
