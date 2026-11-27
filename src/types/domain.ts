@@ -125,6 +125,9 @@ export interface Profile {
   streak_min_minutes: number;
   notification_prefs: NotificationPrefs;
   onboarded: boolean;
+  verified_cefr_level?: CefrLevel | null;
+  verified_cefr_score?: number | null;
+  verified_cefr_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -647,6 +650,7 @@ export const POINTS_LEDGER_REASONS = [
   "streak_milestone",
   "camp_complete",
   "mistake_mastered",
+  "level_test_complete",
   "purchase",
   "double_points_bonus",
   "adjustment",
@@ -866,4 +870,154 @@ export interface PushSubscriptionSummary {
   user_agent: string;
   last_used_at: string | null;
   created_at: string;
+}
+
+export const LEVEL_TEST_MODES = ["full", "quick"] as const;
+export type LevelTestMode = (typeof LEVEL_TEST_MODES)[number];
+
+export const LEVEL_TEST_STATUSES = [
+  "in_progress",
+  "scoring",
+  "completed",
+  "abandoned",
+  "failed",
+] as const;
+export type LevelTestStatus = (typeof LEVEL_TEST_STATUSES)[number];
+
+export const LEVEL_TEST_PART_KEYS = [
+  "read_aloud",
+  "listen_repeat",
+  "quick_fire",
+  "long_turn",
+  "listen_summarize",
+] as const;
+export type LevelTestPartKey = (typeof LEVEL_TEST_PART_KEYS)[number];
+
+export const LEVEL_TEST_ITEM_STATUSES = [
+  "pending",
+  "uploaded",
+  "transcribing",
+  "analyzing",
+  "done",
+  "failed",
+  "skipped",
+] as const;
+export type LevelTestItemStatus = (typeof LEVEL_TEST_ITEM_STATUSES)[number];
+
+export interface LevelTestPromptPayload {
+  audioKey?: string;
+  title: string;
+  instruction: string;
+  /** Displayed passage / question / cue card prompt. */
+  promptText: string;
+  /** Optional bullet points (used in Part 4 Long Turn). */
+  bulletPoints?: string[];
+  /** Reference text for scripted scoring (Part 1 Read Aloud & Part 2 Listen & Repeat). */
+  referenceText?: string;
+  /** Spoken audio script synthesized via TTS (Part 2, Part 3, Part 5). */
+  audioScript?: string;
+  /** Key reference ideas expected in Part 5 summary. */
+  expectedIdeas?: string[];
+  /** Hide text while audio plays (true for Part 2 & Part 5). */
+  hideTextDuringAudio?: boolean;
+  /** Maximum audio replays allowed (0 = unlimited, 1 = 1 replay / 2 total plays). */
+  maxReplays?: number;
+  prepSeconds: number;
+  recordSeconds: number;
+}
+
+export interface LevelTestItemAnalysis {
+  ai?: AiAnalysisPayload;
+  pronunciation?: PronunciationResult;
+  alignment?: {
+    wordAccuracy: number;
+    completeness: number;
+    matches: number;
+    substitutions: number;
+    deletions: number;
+    insertions: number;
+    referenceWordCount: number;
+  };
+  taskRubric?: {
+    relevanceScore: number;
+    lexicalRangeScore: number;
+    taskCompletionScore: number;
+    paraphraseScore?: number;
+    contentRetentionScore?: number;
+    retainedIdeas?: string[];
+    missedIdeas?: string[];
+    comment: string;
+  };
+  meta?: {
+    sttProvider: string;
+    analysisProvider?: string;
+    pronunciationProvider?: string;
+    wordCount: number;
+    evaluatedAt: string;
+  };
+}
+
+export interface LevelTestCoachSummary {
+  headline: string;
+  strengths: string[];
+  bottlenecks: string[];
+  nextLevelPlan: string[];
+  recommendedCampFocus: string;
+  recommendedCampMetrics: string[];
+  guardrailApplied: boolean;
+  bottleneckSkillKey: string | null;
+  rawWeightedScore: number;
+  provider?: string;
+}
+
+export interface LevelTestItemRecord {
+  id: string;
+  test_id: string;
+  user_id: string;
+  part_key: LevelTestPartKey;
+  part_order: number;
+  item_index: number;
+  target_cefr: CefrLevel;
+  prompt_payload: LevelTestPromptPayload;
+  audio_path: string | null;
+  duration_seconds: number;
+  mime_type: string | null;
+  transcript: string | null;
+  words: WordTiming[] | null;
+  pauses: PauseSegment[];
+  metrics: Record<string, number> | null;
+  analysis: LevelTestItemAnalysis | null;
+  item_score: number | null;
+  status: LevelTestItemStatus;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+  signed_audio_url?: string | null;
+}
+
+export interface LevelTestRecord {
+  id: string;
+  user_id: string;
+  mode: LevelTestMode;
+  form_id: string;
+  status: LevelTestStatus;
+  current_part_index: number;
+  overall_score: number | null;
+  cefr_level: CefrLevel | null;
+  cefr_sub_level: string | null;
+  band_progress_pct: number | null;
+  points_to_next_level: number | null;
+  next_cefr_level: Exclude<CefrLevel, "A1"> | null;
+  skill_scores: Record<string, unknown> | null;
+  metric_benchmarks: unknown[] | null;
+  equivalents: Record<string, unknown> | null;
+  coach_summary: LevelTestCoachSummary | null;
+  applied_to_profile: boolean;
+  local_date: string;
+  duration_seconds: number;
+  points_awarded: number;
+  started_at: string;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
 }

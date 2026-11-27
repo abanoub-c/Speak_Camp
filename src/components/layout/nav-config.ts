@@ -3,6 +3,7 @@ import {
   Headphones,
   Repeat,
   Wrench,
+  GraduationCap,
   LineChart,
   Tent,
   History,
@@ -31,6 +32,7 @@ export const PRACTICE_NAV: NavItem[] = [
 ];
 
 export const TRACK_NAV: NavItem[] = [
+  { href: "/level-test", label: "Level Test", icon: GraduationCap, section: "track" },
   { href: "/progress", label: "Progress", icon: LineChart, section: "track" },
   { href: "/camps", label: "Camps", icon: Tent, section: "track" },
   { href: "/history", label: "History", icon: History, section: "track" },

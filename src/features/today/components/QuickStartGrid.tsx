@@ -1,6 +1,6 @@
 import * as React from "react";
 import Link from "next/link";
-import { ArrowUpRight, Headphones, Mic, Repeat, Wrench } from "lucide-react";
+import { ArrowUpRight, GraduationCap, Headphones, Mic, Repeat, Wrench } from "lucide-react";
 
 const QUICK_START_ITEMS = [
   {
@@ -31,6 +31,13 @@ const QUICK_START_ITEMS = [
     icon: Wrench,
     token: "var(--m-grammar)",
   },
+  {
+    href: "/level-test",
+    title: "Level Test",
+    subtitle: "Verify your CEFR level & score (0–100)",
+    icon: GraduationCap,
+    token: "var(--cefr-b2)",
+  },
 ] as const;
 
 export interface QuickStartGridProps {
@@ -52,7 +59,7 @@ export function QuickStartGrid({ mistakeSummary }: QuickStartGridProps = {}) {
         Quick start
       </h2>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {QUICK_START_ITEMS.map((item) => {
           const Icon = item.icon;
           const subtitle = item.href === "/fix-mistakes" ? fixSubtitle : item.subtitle;

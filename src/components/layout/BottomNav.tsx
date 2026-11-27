@@ -11,6 +11,7 @@ import {
   MoreHorizontal,
   Repeat,
   Wrench,
+  GraduationCap,
   History,
   Store,
   User,
@@ -41,7 +42,8 @@ export function BottomNav() {
   const practiceActive =
     isNavActive(pathname, "/shadowing") ||
     isNavActive(pathname, "/repeat-talk") ||
-    isNavActive(pathname, "/fix-mistakes");
+    isNavActive(pathname, "/fix-mistakes") ||
+    isNavActive(pathname, "/level-test");
 
   const moreActive =
     isNavActive(pathname, "/history") ||
@@ -118,6 +120,17 @@ export function BottomNav() {
               <div>
                 <div className="text-[14px] font-semibold">Fix Mistakes</div>
                 <div className="text-[12px] text-text-muted">Drill your recurring speaking errors</div>
+              </div>
+            </Link>
+            <Link
+              href="/level-test"
+              onClick={() => setPracticeOpen(false)}
+              className="flex items-center gap-3 rounded-[var(--radius-md)] border border-border bg-surface-2 p-3.5 text-text"
+            >
+              <GraduationCap className="h-5 w-5 text-primary" strokeWidth={1.75} aria-hidden="true" />
+              <div>
+                <div className="text-[14px] font-semibold">Level Test</div>
+                <div className="text-[12px] text-text-muted">Verify your CEFR level &amp; world benchmarks</div>
               </div>
             </Link>
           </div>

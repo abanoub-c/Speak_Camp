@@ -84,6 +84,12 @@ function mapProfileRow(row: ProfileRow): Profile {
     streak_min_minutes: row.streak_min_minutes ?? 5,
     notification_prefs: toNotificationPrefs(row.notification_prefs),
     onboarded: row.onboarded,
+    verified_cefr_level: row.verified_cefr_level ? toCefrLevel(row.verified_cefr_level) : null,
+    verified_cefr_score:
+      row.verified_cefr_score !== null && row.verified_cefr_score !== undefined
+        ? Number(row.verified_cefr_score)
+        : null,
+    verified_cefr_at: row.verified_cefr_at ?? null,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

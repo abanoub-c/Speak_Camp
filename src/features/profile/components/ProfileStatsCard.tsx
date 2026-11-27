@@ -1,4 +1,5 @@
-import { CalendarCheck, Clock, Coins, Flame, Shield, Star } from "lucide-react";
+import Link from "next/link";
+import { CalendarCheck, Clock, Coins, Flame, Shield, ShieldCheck, Star } from "lucide-react";
 import { BadgeMedal } from "@/components/gamification/BadgeMedal";
 import { LevelBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -95,6 +96,22 @@ export function ProfileStatsCard({
                 {profile.display_name || "Camper"}
               </h2>
               <LevelBadge level={profile.cefr_level} />
+              {profile.verified_cefr_level && profile.verified_cefr_score != null ? (
+                <Link
+                  href="/level-test"
+                  className="inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent-soft px-2.5 py-0.5 text-[11.5px] font-semibold text-accent transition-opacity hover:opacity-85"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  Verified {profile.verified_cefr_level} · {Math.round(profile.verified_cefr_score)}/100
+                </Link>
+              ) : (
+                <Link
+                  href="/level-test"
+                  className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2.5 py-0.5 text-[11.5px] font-medium text-text-muted transition-colors hover:border-primary hover:text-primary"
+                >
+                  Verify level →
+                </Link>
+              )}
               {badgeMeta && (
                 <BadgeMedal
                   label={badgeMeta.label}

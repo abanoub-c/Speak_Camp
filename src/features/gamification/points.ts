@@ -14,6 +14,8 @@ export const POINTS_RULES = {
   PERSONAL_BEST: 20,
   CAMP_COMPLETE: 200,
   MISTAKE_MASTERED: 30,
+  LEVEL_TEST_FULL: 50,
+  LEVEL_TEST_QUICK: 20,
 } as const;
 
 export const POINTS_REASON_LABELS: Record<PointsLedgerReason, string> = {
@@ -25,6 +27,7 @@ export const POINTS_REASON_LABELS: Record<PointsLedgerReason, string> = {
   streak_milestone: "Streak milestone bonus",
   camp_complete: "Camp completed",
   mistake_mastered: "Mistake mastered",
+  level_test_complete: "Completed speaking level test",
   purchase: "Shop purchase",
   double_points_bonus: "Double Points bonus",
   adjustment: "Points adjustment",

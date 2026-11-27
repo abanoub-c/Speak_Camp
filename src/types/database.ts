@@ -323,6 +323,167 @@ export type Database = {
           },
         ]
       }
+      level_test_items: {
+        Row: {
+          analysis: Json | null
+          audio_path: string | null
+          created_at: string
+          duration_seconds: number
+          error_message: string | null
+          id: string
+          item_index: number
+          item_score: number | null
+          metrics: Json | null
+          mime_type: string | null
+          part_key: string
+          part_order: number
+          pauses: Json
+          prompt_payload: Json
+          status: string
+          target_cefr: string
+          test_id: string
+          transcript: string | null
+          updated_at: string
+          user_id: string
+          words: Json | null
+        }
+        Insert: {
+          analysis?: Json | null
+          audio_path?: string | null
+          created_at?: string
+          duration_seconds?: number
+          error_message?: string | null
+          id?: string
+          item_index?: number
+          item_score?: number | null
+          metrics?: Json | null
+          mime_type?: string | null
+          part_key: string
+          part_order: number
+          pauses?: Json
+          prompt_payload?: Json
+          status?: string
+          target_cefr: string
+          test_id: string
+          transcript?: string | null
+          updated_at?: string
+          user_id: string
+          words?: Json | null
+        }
+        Update: {
+          analysis?: Json | null
+          audio_path?: string | null
+          created_at?: string
+          duration_seconds?: number
+          error_message?: string | null
+          id?: string
+          item_index?: number
+          item_score?: number | null
+          metrics?: Json | null
+          mime_type?: string | null
+          part_key?: string
+          part_order?: number
+          pauses?: Json
+          prompt_payload?: Json
+          status?: string
+          target_cefr?: string
+          test_id?: string
+          transcript?: string | null
+          updated_at?: string
+          user_id?: string
+          words?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "level_test_items_test_id_fkey"
+            columns: ["test_id"]
+            isOneToOne: false
+            referencedRelation: "level_tests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      level_tests: {
+        Row: {
+          applied_to_profile: boolean
+          band_progress_pct: number | null
+          cefr_level: string | null
+          cefr_sub_level: string | null
+          coach_summary: Json | null
+          completed_at: string | null
+          created_at: string
+          current_part_index: number
+          duration_seconds: number
+          equivalents: Json | null
+          form_id: string
+          id: string
+          local_date: string
+          metric_benchmarks: Json | null
+          mode: string
+          next_cefr_level: string | null
+          overall_score: number | null
+          points_awarded: number
+          points_to_next_level: number | null
+          skill_scores: Json | null
+          started_at: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          applied_to_profile?: boolean
+          band_progress_pct?: number | null
+          cefr_level?: string | null
+          cefr_sub_level?: string | null
+          coach_summary?: Json | null
+          completed_at?: string | null
+          created_at?: string
+          current_part_index?: number
+          duration_seconds?: number
+          equivalents?: Json | null
+          form_id: string
+          id?: string
+          local_date: string
+          metric_benchmarks?: Json | null
+          mode?: string
+          next_cefr_level?: string | null
+          overall_score?: number | null
+          points_awarded?: number
+          points_to_next_level?: number | null
+          skill_scores?: Json | null
+          started_at?: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          applied_to_profile?: boolean
+          band_progress_pct?: number | null
+          cefr_level?: string | null
+          cefr_sub_level?: string | null
+          coach_summary?: Json | null
+          completed_at?: string | null
+          created_at?: string
+          current_part_index?: number
+          duration_seconds?: number
+          equivalents?: Json | null
+          form_id?: string
+          id?: string
+          local_date?: string
+          metric_benchmarks?: Json | null
+          mode?: string
+          next_cefr_level?: string | null
+          overall_score?: number | null
+          points_awarded?: number
+          points_to_next_level?: number | null
+          skill_scores?: Json | null
+          started_at?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       metric_results: {
         Row: {
           camp_id: string | null
@@ -689,6 +850,9 @@ export type Database = {
           theme: string
           timezone: string
           updated_at: string
+          verified_cefr_at: string | null
+          verified_cefr_level: string | null
+          verified_cefr_score: number | null
         }
         Insert: {
           avatar_url?: string | null
@@ -706,6 +870,9 @@ export type Database = {
           theme?: string
           timezone?: string
           updated_at?: string
+          verified_cefr_at?: string | null
+          verified_cefr_level?: string | null
+          verified_cefr_score?: number | null
         }
         Update: {
           avatar_url?: string | null
@@ -723,6 +890,9 @@ export type Database = {
           theme?: string
           timezone?: string
           updated_at?: string
+          verified_cefr_at?: string | null
+          verified_cefr_level?: string | null
+          verified_cefr_score?: number | null
         }
         Relationships: []
       }

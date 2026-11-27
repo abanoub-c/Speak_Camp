@@ -213,6 +213,7 @@ export {
   calculateShadowingAlignment,
   type ShadowingAlignmentMetrics,
 } from "./alignment";
+export * from "./cefr-scoring";
 export * from "./fillers";
 export * from "./grammar";
 export * from "./lexical";
