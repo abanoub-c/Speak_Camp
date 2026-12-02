@@ -92,19 +92,128 @@ export function wrapPcmAsWav(pcm: Buffer, options: WavHeaderOptions = {}): Buffe
 }
 
 /**
+ * Parses RIFF/WAVE subchunks cleanly (handles both canonical 44-byte headers
+ * and headers containing extra chunks such as `LIST` or `fact`).
+ */
+export function extractWavPcm(buffer: Buffer): {
+  pcm: Buffer;
+  sampleRate: number;
+  channels: number;
+  bitsPerSample: number;
+} {
+  if (!isWavBuffer(buffer)) {
+    return {
+      pcm: buffer,
+      sampleRate: DEFAULT_SAMPLE_RATE,
+      channels: DEFAULT_CHANNELS,
+      bitsPerSample: DEFAULT_BITS_PER_SAMPLE,
+    };
+  }
+
+  let sampleRate = DEFAULT_SAMPLE_RATE;
+  let channels = DEFAULT_CHANNELS;
+  let bitsPerSample = DEFAULT_BITS_PER_SAMPLE;
+  let pcm: Buffer | null = null;
+
+  let offset = 12;
+  while (offset + 8 <= buffer.byteLength) {
+    const chunkId = buffer.subarray(offset, offset + 4).toString("ascii");
+    const chunkSize = buffer.readUInt32LE(offset + 4);
+    const dataStart = offset + 8;
+
+    if (chunkId === "fmt " && dataStart + 16 <= buffer.byteLength) {
+      channels = Math.max(1, buffer.readUInt16LE(dataStart + 2));
+      sampleRate = Math.max(8000, buffer.readUInt32LE(dataStart + 4));
+      bitsPerSample = Math.max(8, buffer.readUInt16LE(dataStart + 14));
+    } else if (chunkId === "data") {
+      // Deepgram streaming/REST WAV sometimes writes 0xFFFFFFFF or 0 for unknown length; clamp to remaining bytes.
+      const remaining = Math.max(0, buffer.byteLength - dataStart);
+      const effectiveSize =
+        chunkSize > 0 && chunkSize <= remaining ? chunkSize : remaining;
+      pcm = buffer.subarray(dataStart, dataStart + effectiveSize);
+      break;
+    }
+
+    const paddedSize = chunkSize + (chunkSize % 2);
+    const nextOffset = dataStart + paddedSize;
+    if (nextOffset <= offset || nextOffset > buffer.byteLength) {
+      break;
+    }
+    offset = nextOffset;
+  }
+
+  return {
+    pcm: pcm ?? buffer.subarray(Math.min(44, buffer.byteLength)),
+    sampleRate,
+    channels,
+    bitsPerSample,
+  };
+}
+
+/**
  * Extracts sample rate and duration from an existing WAV buffer header.
  */
 export function inspectWavHeader(buffer: Buffer): { sampleRate: number; durationSeconds: number } {
   if (!isWavBuffer(buffer)) {
     return { sampleRate: DEFAULT_SAMPLE_RATE, durationSeconds: 0 };
   }
-  const channels = Math.max(1, buffer.readUInt16LE(22));
-  const sampleRate = Math.max(8000, buffer.readUInt32LE(24));
-  const bitsPerSample = Math.max(8, buffer.readUInt16LE(34));
-  const dataBytes = Math.max(0, buffer.byteLength - 44);
+  const { pcm, sampleRate, channels, bitsPerSample } = extractWavPcm(buffer);
   return {
     sampleRate,
-    durationSeconds: calculatePcmDurationSeconds(dataBytes, sampleRate, channels, bitsPerSample),
+    durationSeconds: calculatePcmDurationSeconds(pcm.byteLength, sampleRate, channels, bitsPerSample),
+  };
+}
+
+/**
+ * Concatenates one or more WAV (or raw PCM) buffers with matching audio parameters
+ * into a single canonical RIFF/WAVE file with exact header sizes and duration.
+ */
+export function concatWavBuffers(
+  buffers: readonly Buffer[],
+  fallbackOptions: WavHeaderOptions = {},
+): NormalizedWavAudio {
+  if (buffers.length === 0) {
+    const empty = wrapPcmAsWav(Buffer.alloc(0), fallbackOptions);
+    return {
+      buffer: empty,
+      mimeType: "audio/wav",
+      durationSeconds: 0,
+      sampleRate: fallbackOptions.sampleRate ?? DEFAULT_SAMPLE_RATE,
+    };
+  }
+
+  let sampleRate = fallbackOptions.sampleRate ?? DEFAULT_SAMPLE_RATE;
+  let channels = fallbackOptions.channels ?? DEFAULT_CHANNELS;
+  let bitsPerSample = fallbackOptions.bitsPerSample ?? DEFAULT_BITS_PER_SAMPLE;
+  const pcmParts: Buffer[] = [];
+
+  buffers.forEach((buf, idx) => {
+    if (isWavBuffer(buf)) {
+      const extracted = extractWavPcm(buf);
+      if (idx === 0) {
+        sampleRate = extracted.sampleRate;
+        channels = extracted.channels;
+        bitsPerSample = extracted.bitsPerSample;
+      }
+      pcmParts.push(extracted.pcm);
+    } else {
+      pcmParts.push(buf);
+    }
+  });
+
+  const combinedPcm = pcmParts.length === 1 ? pcmParts[0]! : Buffer.concat(pcmParts);
+  const wavBuffer = wrapPcmAsWav(combinedPcm, { sampleRate, channels, bitsPerSample });
+
+  return {
+    buffer: wavBuffer,
+    mimeType: "audio/wav",
+    durationSeconds: calculatePcmDurationSeconds(
+      combinedPcm.byteLength,
+      sampleRate,
+      channels,
+      bitsPerSample,
+    ),
+    sampleRate,
   };
 }
 

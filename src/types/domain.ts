@@ -590,10 +590,21 @@ export interface MetricResultRecord {
 export const SHADOWING_ACCENTS = ["US", "UK", "AU", "CA", "IN", "IE", "Other"] as const;
 export type ShadowingAccent = (typeof SHADOWING_ACCENTS)[number];
 
+export const TTS_ENGINE_PREFERENCES = ["auto", "gemini", "deepgram"] as const;
+export type TtsEnginePreference = (typeof TTS_ENGINE_PREFERENCES)[number];
+
+export interface TranscriptCueWord {
+  w: string;
+  start: number;
+  end: number;
+}
+
 export interface TranscriptCue {
   start: number;
   end: number;
   text: string;
+  /** Optional word-level timestamps (e.g. from YouTube json3 ASR captions). */
+  words?: TranscriptCueWord[];
 }
 
 export interface VideoRecord {

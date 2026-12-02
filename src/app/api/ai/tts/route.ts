@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { consumeShopAiCredit } from "@/features/gamification/engine";
 import { getUserEquippedAndCredits } from "@/features/gamification/queries";
-import { AI_TTS_DAILY_FREE_QUOTA } from "@/features/shadowing/constants";
+import { AI_TTS_DAILY_FREE_QUOTA, SHADOWING_CEFR_WORD_BUDGETS } from "@/features/shadowing/constants";
 import {
   alignScriptWithSttWords,
   buildAiClipWordTimings,
@@ -12,6 +12,7 @@ import { AiConfigError, AiQuotaError, getConfiguredAiProviders } from "@/lib/ai/
 import { DeepgramSttProvider } from "@/lib/ai/providers/stt";
 import { synthesizeSpeechWithFallback } from "@/lib/ai/providers/tts";
 import { getLocalToday } from "@/lib/date/tz";
+import { countSpokenWords } from "@/lib/metrics/tokens";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database";
@@ -53,7 +54,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const { topic, cefrLevel, accent, voice, speed, script } = parsed.data;
+  const { topic, cefrLevel, accent, voice, speed, ttsEngine, script } = parsed.data;
+  const targetWpm = parsed.data.targetWpm ?? SHADOWING_CEFR_WORD_BUDGETS[cefrLevel];
 
   // Fetch user's local_date for accurate daily quota tracking.
   const { data: profile } = await supabase
@@ -116,6 +118,8 @@ export async function POST(request: Request) {
       voice,
       accent,
       speed,
+      targetWpm,
+      preferredEngine: ttsEngine,
     });
     audioBuffer = synthesized.buffer;
     audioMimeType = synthesized.mimeType;
@@ -186,9 +190,13 @@ export async function POST(request: Request) {
   const wordTimings = alignmentResult
     ? alignmentResult.timings
     : buildAiClipWordTimings(script, audioDurationSec);
-  if (alignmentResult) {
+  // Keep exact WAV duration when available; only adopt alignment duration if WAV duration was missing/shorter
+  if (alignmentResult && audioDurationSec <= 0) {
     audioDurationSec = alignmentResult.durationSeconds;
   }
+  const actualWordCount = countSpokenWords(script);
+  const actualWpm =
+    audioDurationSec > 0 ? Math.round((actualWordCount / audioDurationSec) * 60) : targetWpm;
 
   const { data: insertedClip, error: insertErr } = await supabase
     .from("ai_clips")
@@ -199,7 +207,7 @@ export async function POST(request: Request) {
       cefr_level: cefrLevel,
       accent,
       voice,
-      speed,
+      speed: 1.0,
       script,
       audio_path: audioPath,
       duration_seconds: audioDurationSec,
@@ -244,6 +252,9 @@ export async function POST(request: Request) {
       clip: mapAiClipRow(insertedClip, signed?.signedUrl ?? null),
       provider: ttsProvider,
       alignmentExact: Boolean(alignmentResult?.exact),
+      actualWpm,
+      targetWpm,
+      wordCount: actualWordCount,
       quota: {
         used: nextCount,
         limit: AI_TTS_DAILY_FREE_QUOTA,

@@ -11,23 +11,30 @@ import {
   Globe,
   History,
   Loader2,
-  Repeat1,
+  RefreshCw,
   Save,
+  Sparkles,
   Tent,
 } from "lucide-react";
 import { ShadowTimer } from "@/components/practice/ShadowTimer";
-import { YouTubePlayer, type YouTubePlayerHandle } from "@/components/practice/YouTubePlayer";
+import {
+  YouTubePlayer,
+  type YouTubeLoopState,
+  type YouTubePlayerHandle,
+} from "@/components/practice/YouTubePlayer";
 import { Badge, LevelBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
 import { useShadowTimerStore } from "@/stores/shadow-timer-store";
 import type { TranscriptCue } from "@/types/domain";
-import { updateVideoTranscriptAction } from "../actions";
+import { fetchVideoTranscriptAction, updateVideoTranscriptAction } from "../actions";
 import {
-  findActiveCueIndex,
+  buildWordTimingsFromCues,
+  findActiveWordIndex,
+} from "../lib/word-timings";
+import {
   formatClockTime,
   formatTranscriptForEditor,
   parseTranscriptText,
@@ -35,6 +42,7 @@ import {
 import type { ShadowingVideoPageData } from "../queries";
 import { ShadowingFinishDialog } from "./ShadowingFinishDialog";
 import { ShadowingRecorderPanel } from "./ShadowingRecorderPanel";
+import { SynchronizedTranscript } from "./SynchronizedTranscript";
 
 export interface VideoShadowingClientProps {
   initialData: ShadowingVideoPageData;
@@ -44,11 +52,15 @@ export function VideoShadowingClient({ initialData }: VideoShadowingClientProps)
   const { video, isOwner, activeCamps, aiProviders, recentSessions } = initialData;
 
   const playerRef = React.useRef<YouTubePlayerHandle | null>(null);
-  const activeCueElRef = React.useRef<HTMLButtonElement | null>(null);
 
   const [campId, setCampId] = React.useState<string>(initialData.linkedCamp?.id ?? "");
   const [cues, setCues] = React.useState<TranscriptCue[]>(video.transcript);
-  const [currentTime, setCurrentTime] = React.useState(0);
+  const [activeWordIdx, setActiveWordIdx] = React.useState(-1);
+  const [loopState, setLoopState] = React.useState<YouTubeLoopState>({
+    a: null,
+    b: null,
+    active: false,
+  });
   const [videoDuration, setVideoDuration] = React.useState(video.duration_seconds);
   const [autoScroll, setAutoScroll] = React.useState(true);
   const [editingTranscript, setEditingTranscript] = React.useState(false);
@@ -56,6 +68,7 @@ export function VideoShadowingClient({ initialData }: VideoShadowingClientProps)
     formatTranscriptForEditor(video.transcript),
   );
   const [savingTranscript, setSavingTranscript] = React.useState(false);
+  const [fetchingTranscript, setFetchingTranscript] = React.useState(false);
   const [finishOpen, setFinishOpen] = React.useState(false);
   const [hasEvaluatedRecording, setHasEvaluatedRecording] = React.useState(false);
 
@@ -68,17 +81,33 @@ export function VideoShadowingClient({ initialData }: VideoShadowingClientProps)
   const dailyTarget =
     activeCamp?.shadowingSettings?.dailyMinutes ?? initialData.dailyTargetMinutes;
 
-  const activeCueIndex = React.useMemo(
-    () => findActiveCueIndex(cues, currentTime),
-    [cues, currentTime],
-  );
-  const activeCue = activeCueIndex >= 0 ? cues[activeCueIndex] ?? null : null;
+  const { timings, groups } = React.useMemo(() => buildWordTimingsFromCues(cues), [cues]);
+  const timingsRef = React.useRef(timings);
+  timingsRef.current = timings;
 
-  // Auto-scroll active transcript cue into view when enabled
-  React.useEffect(() => {
-    if (!autoScroll || !activeCueElRef.current) return;
-    activeCueElRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [activeCueIndex, autoScroll]);
+  const activeSentenceIdx =
+    activeWordIdx >= 0 ? timings[activeWordIdx]?.sentenceIndex ?? -1 : -1;
+  const activeCue = activeSentenceIdx >= 0 ? cues[activeSentenceIdx] ?? null : null;
+
+  // High-frequency callback from YouTubePlayer: only triggers React render when the active word changes!
+  const handleTimeUpdate = React.useCallback((seconds: number) => {
+    const list = timingsRef.current;
+    if (list.length === 0) return;
+    const nextIdx = seconds > 0.02 ? findActiveWordIndex(list, seconds) : -1;
+    setActiveWordIdx((prev) => (prev === nextIdx ? prev : nextIdx));
+  }, []);
+
+  const handleWordClick = React.useCallback((startSec: number) => {
+    playerRef.current?.seekTo(startSec, true);
+  }, []);
+
+  const handleLoopSentence = React.useCallback((startSec: number, endSec: number) => {
+    playerRef.current?.setLoopRange(startSec, endSec, true);
+  }, []);
+
+  const handleClearLoop = React.useCallback(() => {
+    playerRef.current?.clearLoop();
+  }, []);
 
   function handlePlayingChange(playing: boolean) {
     const autoStart = useShadowTimerStore.getState().autoStartWithPlayback;
@@ -106,8 +135,33 @@ export function VideoShadowingClient({ initialData }: VideoShadowingClientProps)
 
     const parsed = parseTranscriptText(transcriptDraft, Math.round(videoDuration));
     setCues(parsed);
+    setActiveWordIdx(-1);
     setEditingTranscript(false);
     toast.success(`Transcript updated (${parsed.length} synced lines).`);
+  }
+
+  async function handleAutoFetchTranscript() {
+    setFetchingTranscript(true);
+    const res = await fetchVideoTranscriptAction(video.id);
+    setFetchingTranscript(false);
+
+    if (!res.success || !res.data) {
+      toast.error(res.error ?? "Could not auto-fetch YouTube captions.");
+      return;
+    }
+
+    setCues(res.data.cues);
+    setTranscriptDraft(formatTranscriptForEditor(res.data.cues));
+    setActiveWordIdx(-1);
+    if (res.data.durationSeconds > 0) {
+      setVideoDuration(res.data.durationSeconds);
+    }
+    setEditingTranscript(false);
+    toast.success(
+      `Loaded ${res.data.cues.length} synced lines from YouTube (${
+        res.data.source === "manual" ? "manual captions" : "auto-captions"
+      })!`,
+    );
   }
 
   return (
@@ -169,20 +223,21 @@ export function VideoShadowingClient({ initialData }: VideoShadowingClientProps)
         onFinishClick={() => setFinishOpen(true)}
       />
 
-      {/* Design System §7.4: 2-column desktop (8/12 video left, 4/12 transcript right) */}
+      {/* Design System §7.4: 2-column desktop (7/12 video left, 5/12 synchronized transcript right) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left column: YouTube Player + Optional Mic Recorder */}
-        <div className="space-y-5 lg:col-span-8">
+        <div className="space-y-5 lg:col-span-7">
           <YouTubePlayer
             ref={playerRef}
             youtubeId={video.youtube_id}
             activeCue={activeCue}
-            onTimeUpdate={setCurrentTime}
+            onTimeUpdate={handleTimeUpdate}
             onPlayingChange={handlePlayingChange}
             onDurationReady={(d) => {
               if (d > 0) setVideoDuration(d);
             }}
             onLoopComplete={incrementReps}
+            onLoopChange={setLoopState}
           />
 
           <ShadowingRecorderPanel
@@ -231,13 +286,13 @@ export function VideoShadowingClient({ initialData }: VideoShadowingClientProps)
           )}
         </div>
 
-        {/* Right column: Synced Transcript Panel */}
-        <div className="lg:col-span-4">
-          <Card className="flex h-full max-h-[680px] flex-col overflow-hidden">
-            <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+        {/* Right column: Interactive Synchronized Transcript Bar (same UX as AI 1-Min Voice) */}
+        <div className="lg:col-span-5">
+          <Card className="flex h-full max-h-[700px] flex-col overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
               <div className="flex items-center gap-2">
                 <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
-                <h2 className="text-[15px] font-semibold text-text">Transcript</h2>
+                <h2 className="text-[15px] font-semibold text-text">Synchronized Transcript</h2>
                 {cues.length > 0 && (
                   <Badge variant="default" className="font-num text-[11px]">
                     {cues.length}
@@ -245,9 +300,9 @@ export function VideoShadowingClient({ initialData }: VideoShadowingClientProps)
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {cues.length > 0 && !editingTranscript && (
-                  <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-text-muted">
+                  <label className="mr-1 inline-flex cursor-pointer items-center gap-1 text-[11px] text-text-muted">
                     <input
                       type="checkbox"
                       checked={autoScroll}
@@ -256,6 +311,23 @@ export function VideoShadowingClient({ initialData }: VideoShadowingClientProps)
                     />
                     Sync
                   </label>
+                )}
+                {cues.length > 0 && !editingTranscript && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={fetchingTranscript}
+                    onClick={() => void handleAutoFetchTranscript()}
+                    title="Re-fetch captions from YouTube"
+                    aria-label="Re-fetch captions from YouTube"
+                  >
+                    {fetchingTranscript ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </Button>
                 )}
                 {isOwner && (
                   <Button
@@ -270,7 +342,7 @@ export function VideoShadowingClient({ initialData }: VideoShadowingClientProps)
                     }}
                   >
                     <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                    {editingTranscript ? "Cancel" : cues.length > 0 ? "Edit" : "Add"}
+                    {editingTranscript ? "Cancel" : cues.length > 0 ? "Edit" : "Paste"}
                   </Button>
                 )}
               </div>
@@ -278,10 +350,26 @@ export function VideoShadowingClient({ initialData }: VideoShadowingClientProps)
 
             {editingTranscript ? (
               <div className="flex flex-1 flex-col gap-3 p-4">
-                <p className="text-[12px] text-text-muted">
-                  Paste YouTube transcript lines, SRT/VTT captions, <code className="font-mono">[00:12]</code>{" "}
-                  timestamps, or plain text sentences.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[12px] text-text-muted">
+                    Paste YouTube transcript lines, SRT/VTT captions,{" "}
+                    <code className="font-mono">[00:12]</code> timestamps, or plain sentences.
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={fetchingTranscript}
+                    onClick={() => void handleAutoFetchTranscript()}
+                  >
+                    {fetchingTranscript ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    )}
+                    Auto-fetch from YouTube
+                  </Button>
+                </div>
                 <Textarea
                   value={transcriptDraft}
                   onChange={(e) => setTranscriptDraft(e.target.value)}
@@ -302,77 +390,70 @@ export function VideoShadowingClient({ initialData }: VideoShadowingClientProps)
                   Save transcript
                 </Button>
               </div>
-            ) : cues.length > 0 ? (
-              <div className="flex-1 space-y-1.5 overflow-y-auto p-3">
-                {cues.map((cue, idx) => {
-                  const isActive = idx === activeCueIndex;
-                  return (
-                    <div
-                      key={`${cue.start}-${idx}`}
-                      className={cn(
-                        "group flex items-start gap-2 rounded-[var(--radius-md)] border p-2.5 transition-colors",
-                        isActive
-                          ? "border-primary/50 bg-primary-soft"
-                          : "border-transparent bg-bg-subtle/60 hover:border-border hover:bg-surface-2",
-                      )}
-                    >
-                      <button
-                        ref={isActive ? activeCueElRef : null}
-                        type="button"
-                        onClick={() => playerRef.current?.seekTo(cue.start, true)}
-                        className="flex flex-1 items-start gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-focus"
-                      >
-                        <span
-                          className={cn(
-                            "font-mono mt-0.5 shrink-0 text-[11px] tabular-nums",
-                            isActive ? "font-semibold text-primary" : "text-text-faint",
-                          )}
-                        >
-                          {formatClockTime(cue.start)}
-                        </span>
-                        <span
-                          className={cn(
-                            "text-[14px] leading-relaxed",
-                            isActive ? "font-medium text-text" : "text-text-muted",
-                          )}
-                        >
-                          {cue.text}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => playerRef.current?.setLoopRange(cue.start, cue.end, true)}
-                        aria-label={`Loop line starting at ${formatClockTime(cue.start)}`}
-                        title="Loop this line"
-                        className="mt-0.5 shrink-0 rounded p-1 text-text-faint opacity-0 transition-opacity hover:bg-surface hover:text-accent group-hover:opacity-100 focus-visible:opacity-100"
-                      >
-                        <Repeat1 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  );
-                })}
+            ) : groups.length > 0 ? (
+              <div className="flex flex-1 flex-col overflow-hidden">
+                <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-bg-subtle/40 px-4 py-1.5 text-[11px] text-text-muted">
+                  <span>Click any word to jump · Click loop icon to repeat a line</span>
+                  {loopState.active && loopState.a !== null && loopState.b !== null && (
+                    <Badge variant="green" className="font-mono text-[10px]">
+                      Loop {formatClockTime(loopState.a)} → {formatClockTime(loopState.b)}
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex-1 overflow-y-auto p-3">
+                  <SynchronizedTranscript
+                    groups={groups}
+                    activeWordIdx={activeWordIdx}
+                    activeSentenceIdx={activeSentenceIdx}
+                    loopRange={loopState}
+                    showTimestamps
+                    compact
+                    autoScroll={autoScroll}
+                    onWordClick={handleWordClick}
+                    onLoopSentence={handleLoopSentence}
+                    onClearLoop={handleClearLoop}
+                  />
+                </div>
               </div>
             ) : (
               <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
                 <FileText className="h-8 w-8 text-text-faint" aria-hidden="true" />
-                <p className="mt-3 text-[14px] font-semibold text-text">No transcript yet</p>
-                <p className="mt-1 text-[12px] text-text-muted">
-                  You can shadow by ear right away, or paste the video&apos;s transcript to unlock
-                  click-to-seek lines, sentence looping, and word accuracy scoring.
+                <p className="mt-3 text-[15px] font-semibold text-text">No transcript loaded yet</p>
+                <p className="mt-1 max-w-xs text-[12px] text-text-muted">
+                  Fetch this video&apos;s YouTube captions automatically to unlock live word
+                  highlighting, click-any-word seeking, and one-click sentence looping.
                 </p>
-                {isOwner && (
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                   <Button
                     type="button"
                     size="sm"
-                    variant="secondary"
-                    className="mt-4"
-                    onClick={() => setEditingTranscript(true)}
+                    disabled={fetchingTranscript}
+                    onClick={() => void handleAutoFetchTranscript()}
                   >
-                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Paste transcript
+                    {fetchingTranscript ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        Fetching captions…
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        Auto-fetch YouTube transcript
+                      </>
+                    )}
                   </Button>
-                )}
+                  {isOwner && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setEditingTranscript(true)}
+                    >
+                      <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Paste manually
+                    </Button>
+                  )}
+                </div>
               </div>
             )}
           </Card>

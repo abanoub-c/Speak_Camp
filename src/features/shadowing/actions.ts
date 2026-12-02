@@ -7,13 +7,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 import type { Database, Json } from "@/types/database";
-import type { GamificationRewardSummary, VideoRecord } from "@/types/domain";
+import type { GamificationRewardSummary, TranscriptCue, VideoRecord } from "@/types/domain";
 import {
   extractYouTubeId,
   getYouTubeThumbnailUrl,
   parseIso8601Duration,
   parseTranscriptText,
 } from "./lib/youtube";
+import { fetchYouTubeTranscript } from "./lib/youtube-transcript";
 import { mapVideoRow } from "./queries";
 import {
   addVideoSchema,
@@ -40,11 +41,15 @@ export interface YouTubeLookupMetadata {
   channel: string;
   thumbnailUrl: string;
   durationSeconds: number;
+  transcriptCues: TranscriptCue[];
+  transcriptSource: "manual" | "auto" | "none";
+  transcriptLanguage: string | null;
 }
 
 /**
- * Fetches real YouTube video metadata via the official YouTube oEmbed endpoint
- * (and enriches exact duration via YouTube Data API v3 if `YOUTUBE_API_KEY` is configured).
+ * Fetches real YouTube video metadata via the official YouTube oEmbed endpoint,
+ * automatically retrieves publicly available captions (with word-level timings when
+ * present), and enriches exact duration via InnerTube / YouTube Data API v3.
  */
 export async function lookupYouTubeMetadataAction(
   url: string,
@@ -68,20 +73,34 @@ export async function lookupYouTubeMetadataAction(
   let thumbnailUrl = getYouTubeThumbnailUrl(youtubeId);
   let durationSeconds = 0;
 
+  const [oembedOutcome, transcriptOutcome] = await Promise.all([
+    fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`, {
+      cache: "no-store",
+    }).catch(() => null),
+    fetchYouTubeTranscript(youtubeId).catch(() => ({
+      cues: [] as TranscriptCue[],
+      durationSeconds: 0,
+      languageCode: null,
+      source: "none" as const,
+    })),
+  ]);
+
+  if (!oembedOutcome) {
+    return {
+      success: false,
+      error: "Could not reach YouTube oEmbed right now. You can still enter the title manually.",
+    };
+  }
+
+  if (!oembedOutcome.ok) {
+    return {
+      success: false,
+      error: "That YouTube video could not be found or embedding is disabled by the creator.",
+    };
+  }
+
   try {
-    const oembedRes = await fetch(
-      `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`,
-      { cache: "no-store" },
-    );
-
-    if (!oembedRes.ok) {
-      return {
-        success: false,
-        error: "That YouTube video could not be found or embedding is disabled by the creator.",
-      };
-    }
-
-    const oembed = (await oembedRes.json()) as {
+    const oembed = (await oembedOutcome.json()) as {
       title?: string;
       author_name?: string;
       thumbnail_url?: string;
@@ -93,12 +112,16 @@ export async function lookupYouTubeMetadataAction(
   } catch {
     return {
       success: false,
-      error: "Could not reach YouTube oEmbed right now. You can still enter the title manually.",
+      error: "Could not parse YouTube metadata. You can still enter the title manually.",
     };
   }
 
+  if (transcriptOutcome.durationSeconds > 0) {
+    durationSeconds = transcriptOutcome.durationSeconds;
+  }
+
   const ytApiKey = process.env.YOUTUBE_API_KEY?.trim();
-  if (ytApiKey) {
+  if (ytApiKey && durationSeconds === 0) {
     try {
       const apiRes = await fetch(
         `https://www.googleapis.com/youtube/v3/videos?part=contentDetails,snippet&id=${encodeURIComponent(
@@ -137,6 +160,9 @@ export async function lookupYouTubeMetadataAction(
       channel,
       thumbnailUrl,
       durationSeconds,
+      transcriptCues: transcriptOutcome.cues,
+      transcriptSource: transcriptOutcome.source,
+      transcriptLanguage: transcriptOutcome.languageCode,
     },
   };
 }
@@ -170,10 +196,10 @@ export async function addVideoAction(
     return { success: false, error: "Please sign in to add videos." };
   }
 
-  const transcriptCues = parseTranscriptText(
-    parsed.data.transcriptRaw,
-    parsed.data.durationSeconds,
-  );
+  const transcriptCues =
+    parsed.data.transcriptCues && parsed.data.transcriptCues.length > 0
+      ? parsed.data.transcriptCues
+      : parseTranscriptText(parsed.data.transcriptRaw, parsed.data.durationSeconds);
   const thumbnailUrl = parsed.data.thumbnailUrl || getYouTubeThumbnailUrl(youtubeId);
 
   const { data, error } = await supabase
@@ -241,6 +267,86 @@ export async function updateVideoTranscriptAction(input: {
 
   revalidatePath(`/shadowing/video/${parsed.data.videoId}`);
   return { success: true, data: { cueCount: cues.length } };
+}
+
+/**
+ * Automatically fetches YouTube captions (with word-level timings when available)
+ * for an already-linked user video and saves them to `videos.transcript`.
+ */
+export async function fetchVideoTranscriptAction(videoId: string): Promise<
+  ShadowingActionResult<{
+    cues: TranscriptCue[];
+    durationSeconds: number;
+    source: "manual" | "auto" | "none";
+    languageCode: string | null;
+  }>
+> {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: "Supabase is not configured." };
+  }
+
+  const parsedId = videoIdSchema.safeParse(videoId);
+  if (!parsedId.success) {
+    return { success: false, error: "Invalid video ID." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Unauthorized." };
+
+  const { data: video, error: lookupErr } = await supabase
+    .from("videos")
+    .select("id, user_id, youtube_id, duration_seconds")
+    .eq("id", parsedId.data)
+    .maybeSingle();
+
+  if (lookupErr || !video) {
+    return { success: false, error: "Video not found." };
+  }
+
+  const fetched = await fetchYouTubeTranscript(video.youtube_id);
+  if (fetched.cues.length === 0) {
+    return {
+      success: false,
+      error:
+        "No YouTube captions were found for this video. You can paste a transcript manually instead.",
+    };
+  }
+
+  // Persist to DB when the user owns this video
+  if (video.user_id === user.id) {
+    const updatePayload: Database["public"]["Tables"]["videos"]["Update"] = {
+      transcript: fetched.cues as unknown as Json,
+    };
+    if (video.duration_seconds === 0 && fetched.durationSeconds > 0) {
+      updatePayload.duration_seconds = fetched.durationSeconds;
+    }
+
+    const { error: updateErr } = await supabase
+      .from("videos")
+      .update(updatePayload)
+      .eq("id", video.id)
+      .eq("user_id", user.id);
+
+    if (updateErr) {
+      return { success: false, error: updateErr.message };
+    }
+
+    revalidatePath(`/shadowing/video/${video.id}`);
+    revalidatePath("/shadowing");
+  }
+
+  return {
+    success: true,
+    data: {
+      cues: fetched.cues,
+      durationSeconds: fetched.durationSeconds || video.duration_seconds,
+      source: fetched.source,
+      languageCode: fetched.languageCode,
+    },
+  };
 }
 
 /**

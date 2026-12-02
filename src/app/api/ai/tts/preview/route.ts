@@ -2,14 +2,14 @@ import { NextResponse } from "next/server";
 import { AI_VOICE_CATALOG } from "@/features/shadowing/constants";
 import { voicePreviewQuerySchema } from "@/features/shadowing/schemas";
 import { AiConfigError, AiQuotaError, getConfiguredAiProviders } from "@/lib/ai/models";
-import { synthesizeSpeechWithFallback } from "@/lib/ai/providers/tts";
+import { resolveTtsEngineChain, synthesizeSpeechWithFallback } from "@/lib/ai/providers/tts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 30;
 
-const PREVIEW_CACHE_VERSION = "v2";
+const PREVIEW_CACHE_VERSION = "v3";
 
 function buildPreviewStoragePath(
   engine: "deepgram" | "gemini",
@@ -21,10 +21,9 @@ function buildPreviewStoragePath(
 }
 
 /**
- * GET /api/ai/tts/preview?voice=Kore&accent=US
- * Returns a short (~3s) audio sample of the selected voice (Deepgram Aura-2 MP3 primary,
- * Gemini TTS WAV fallback) without consuming daily AI clip quota.
- * Previews are cached in Supabase Storage (`ai-audio/_voice_previews/v2/...`).
+ * GET /api/ai/tts/preview?voice=Sulafat&accent=US&engine=auto
+ * Returns a crisp (~3s) 24 kHz lossless WAV sample of the selected voice without
+ * consuming daily AI clip quota. Previews are cached in `ai-audio/_voice_previews/v3/...`.
  */
 export async function GET(request: Request) {
   if (!isSupabaseConfigured()) {
@@ -43,6 +42,7 @@ export async function GET(request: Request) {
   const parsed = voicePreviewQuerySchema.safeParse({
     voice: searchParams.get("voice") ?? undefined,
     accent: searchParams.get("accent") ?? undefined,
+    engine: searchParams.get("engine") ?? undefined,
   });
 
   if (!parsed.success) {
@@ -52,22 +52,16 @@ export async function GET(request: Request) {
     );
   }
 
-  const { voice, accent } = parsed.data;
+  const { voice, accent, engine } = parsed.data;
   const voiceOption = AI_VOICE_CATALOG.find((item) => item.id === voice);
   if (!voiceOption) {
     return NextResponse.json({ error: "Unknown voice." }, { status: 400 });
   }
 
   const configured = getConfiguredAiProviders();
-  const preferredEngine: "deepgram" | "gemini" =
-    accent === "IN" && configured.gemini
-      ? "gemini"
-      : configured.deepgram
-        ? "deepgram"
-        : "gemini";
-  const preferredExt: "mp3" | "wav" = preferredEngine === "deepgram" ? "mp3" : "wav";
-  const preferredMime = preferredEngine === "deepgram" ? "audio/mpeg" : "audio/wav";
-  const preferredCachePath = buildPreviewStoragePath(preferredEngine, voice, accent, preferredExt);
+  const chain = resolveTtsEngineChain(configured, { accent, preferredEngine: engine });
+  const preferredEngine: "deepgram" | "gemini" = chain[0] ?? "gemini";
+  const preferredCachePath = buildPreviewStoragePath(preferredEngine, voice, accent, "wav");
 
   // 1. Serve from shared private storage cache if already synthesized.
   let adminClient: ReturnType<typeof createAdminClient> | null = null;
@@ -81,7 +75,7 @@ export async function GET(request: Request) {
       return new NextResponse(cachedBytes, {
         status: 200,
         headers: {
-          "Content-Type": preferredMime,
+          "Content-Type": "audio/wav",
           "Cache-Control": "private, max-age=86400, immutable",
           "X-Voice-Preview-Cache": "HIT",
         },
@@ -91,7 +85,7 @@ export async function GET(request: Request) {
     adminClient = null;
   }
 
-  // 2. Synthesize live (~0.5s on Deepgram Aura-2 MP3, fallback to Gemini TTS WAV).
+  // 2. Synthesize live (~0.5s on Deepgram Aura-2 24 kHz WAV or Gemini Studio Natural WAV).
   let audioBuffer: Buffer;
   let mimeType: "audio/mpeg" | "audio/wav";
   let cachePath: string;
@@ -101,6 +95,7 @@ export async function GET(request: Request) {
       text: voiceOption.previewText,
       voice,
       accent,
+      preferredEngine: engine,
       isPreview: true,
     });
     audioBuffer = synthesized.buffer;

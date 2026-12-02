@@ -68,28 +68,43 @@ export async function GET(request: Request) {
   const { accent } = parsed.data;
   const configured = getConfiguredAiProviders();
   const preferredEngine: "deepgram" | "gemini" = configured.deepgram ? "deepgram" : "gemini";
-  const preferredExt: "mp3" | "wav" = preferredEngine === "deepgram" ? "mp3" : "wav";
-  const preferredMime = preferredEngine === "deepgram" ? "audio/mpeg" : "audio/wav";
-  const preferredCachePath = buildWordCachePath(preferredEngine, accent, cleanWord, preferredExt);
+  const wavCachePath = buildWordCachePath(preferredEngine, accent, cleanWord, "wav");
+  const legacyMp3CachePath = buildWordCachePath(preferredEngine, accent, cleanWord, "mp3");
 
   // 1. Check shared Supabase Storage cache first (instant replay, zero API cost).
   let adminClient: ReturnType<typeof createAdminClient> | null = null;
   if (isSupabaseConfigured()) {
     try {
       adminClient = createAdminClient();
-      const { data: cachedBlob } = await adminClient.storage
+      const { data: cachedWav } = await adminClient.storage
         .from("ai-audio")
-        .download(preferredCachePath);
-      if (cachedBlob && cachedBlob.size > 100) {
-        const bytes = await cachedBlob.arrayBuffer();
+        .download(wavCachePath);
+      if (cachedWav && cachedWav.size > 100) {
+        const bytes = await cachedWav.arrayBuffer();
         return new NextResponse(bytes, {
           status: 200,
           headers: {
-            "Content-Type": preferredMime,
+            "Content-Type": "audio/wav",
             "Cache-Control": "private, max-age=604800, immutable",
             "X-Word-Audio-Cache": "HIT",
           },
         });
+      }
+      if (preferredEngine === "deepgram") {
+        const { data: cachedMp3 } = await adminClient.storage
+          .from("ai-audio")
+          .download(legacyMp3CachePath);
+        if (cachedMp3 && cachedMp3.size > 100) {
+          const bytes = await cachedMp3.arrayBuffer();
+          return new NextResponse(bytes, {
+            status: 200,
+            headers: {
+              "Content-Type": "audio/mpeg",
+              "Cache-Control": "private, max-age=604800, immutable",
+              "X-Word-Audio-Cache": "HIT",
+            },
+          });
+        }
       }
     } catch {
       adminClient = null;

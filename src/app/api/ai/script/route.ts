@@ -13,6 +13,7 @@ import {
   isQuotaOrRateLimitError,
 } from "@/lib/ai/models";
 import {
+  buildShadowingScriptAdjustmentPrompt,
   buildShadowingScriptUserPrompt,
   GEMINI_SHADOWING_SCRIPT_SCHEMA,
   SHADOWING_SCRIPT_SYSTEM_PROMPT,
@@ -25,7 +26,10 @@ import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 30;
 
-async function generateWithGemini(userPrompt: string): Promise<{ text: string; provider: string }> {
+async function generateWithGemini(
+  userPrompt: string,
+  temperature = 0.7,
+): Promise<{ text: string; provider: string }> {
   const ai = getGeminiClient();
   try {
     const thinkingConfig = getGeminiFastThinkingConfig(GEMINI_MODELS.analysis);
@@ -36,7 +40,7 @@ async function generateWithGemini(userPrompt: string): Promise<{ text: string; p
         systemInstruction: SHADOWING_SCRIPT_SYSTEM_PROMPT,
         responseMimeType: "application/json",
         responseSchema: GEMINI_SHADOWING_SCRIPT_SCHEMA,
-        temperature: 0.7,
+        temperature,
         ...(thinkingConfig ? { thinkingConfig } : {}),
       },
     });
@@ -55,9 +59,37 @@ async function generateWithGroq(userPrompt: string): Promise<{ text: string; pro
   return { text: res.text, provider: `groq:${res.model}` };
 }
 
+async function runWithProviderOrder(
+  order: readonly ("gemini" | "groq")[],
+  prompt: string,
+  temperature = 0.7,
+): Promise<{ result: { text: string; provider: string } | null; lastError: unknown }> {
+  let rawResult: { text: string; provider: string } | null = null;
+  let lastError: unknown = null;
+
+  for (const engine of order) {
+    try {
+      rawResult =
+        engine === "gemini"
+          ? await generateWithGemini(prompt, temperature)
+          : await generateWithGroq(prompt);
+      break;
+    } catch (err) {
+      lastError = err;
+      if (order.length > 1 && (isQuotaOrRateLimitError(err) || err instanceof AiConfigError)) {
+        continue;
+      }
+      break;
+    }
+  }
+
+  return { result: rawResult, lastError };
+}
+
 /**
  * POST /api/ai/script
- * Generates a CEFR-calibrated ~1-minute spoken shadowing script (`docs/03_ARCHITECTURE.md §5.2`).
+ * Generates a CEFR- and WPM-calibrated ~1-minute spoken shadowing script (`docs/03_ARCHITECTURE.md §5.2`).
+ * Automatically runs one fast length-calibration pass if the initial word count drifts > ±10%.
  */
 export async function POST(request: Request) {
   if (!isSupabaseConfigured()) {
@@ -88,9 +120,10 @@ export async function POST(request: Request) {
   }
 
   const { topic, cefrLevel, accent } = parsed.data;
+  const targetWpm = parsed.data.targetWpm ?? SHADOWING_CEFR_WORD_BUDGETS[cefrLevel];
   const mode = parsed.data.provider ?? getDefaultAiProviderMode();
   const configured = getConfiguredAiProviders();
-  const userPrompt = buildShadowingScriptUserPrompt({ topic, cefrLevel, accent });
+  const userPrompt = buildShadowingScriptUserPrompt({ topic, cefrLevel, accent, targetWpm });
 
   const order: Array<"gemini" | "groq"> =
     mode === "gemini"
@@ -112,50 +145,67 @@ export async function POST(request: Request) {
     );
   }
 
-  let rawResult: { text: string; provider: string } | null = null;
-  let lastError: unknown = null;
-
-  for (const engine of order) {
-    try {
-      rawResult =
-        engine === "gemini"
-          ? await generateWithGemini(userPrompt)
-          : await generateWithGroq(userPrompt);
-      break;
-    } catch (err) {
-      lastError = err;
-      if (order.length > 1 && (isQuotaOrRateLimitError(err) || err instanceof AiConfigError)) {
-        continue;
-      }
-      break;
-    }
-  }
-
-  if (!rawResult) {
-    if (lastError instanceof AiQuotaError) {
+  const firstAttempt = await runWithProviderOrder(order, userPrompt, 0.7);
+  if (!firstAttempt.result) {
+    if (firstAttempt.lastError instanceof AiQuotaError) {
       return NextResponse.json(
         { error: "AI rate limit or quota reached. Please try again shortly." },
         { status: 429 },
       );
     }
     const message =
-      lastError instanceof Error ? lastError.message : "Could not generate shadowing script.";
+      firstAttempt.lastError instanceof Error
+        ? firstAttempt.lastError.message
+        : "Could not generate shadowing script.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 
   try {
-    const validated = shadowingScriptResponseSchema.parse(parseJsonLoose(rawResult.text));
-    const wordCount = countSpokenWords(validated.script);
-    const targetWordBudget = SHADOWING_CEFR_WORD_BUDGETS[cefrLevel];
-    const estimatedSeconds = Math.max(20, Math.round((wordCount / targetWordBudget) * 60));
+    let validated = shadowingScriptResponseSchema.parse(parseJsonLoose(firstAttempt.result.text));
+    let wordCount = countSpokenWords(validated.script);
+    let provider = firstAttempt.result.provider;
+
+    // If word count drifts beyond ±10% of targetWpm, run one fast length-calibration pass
+    const minAcceptable = Math.round(targetWpm * 0.9);
+    const maxAcceptable = Math.round(targetWpm * 1.12);
+    if (wordCount < minAcceptable || wordCount > maxAcceptable) {
+      const adjustPrompt = buildShadowingScriptAdjustmentPrompt({
+        title: validated.title,
+        script: validated.script,
+        currentWords: wordCount,
+        targetWords: targetWpm,
+        cefrLevel,
+        accent,
+      });
+      const refined = await runWithProviderOrder(order, adjustPrompt, 0.45);
+      if (refined.result) {
+        try {
+          const refinedParsed = shadowingScriptResponseSchema.parse(
+            parseJsonLoose(refined.result.text),
+          );
+          const refinedWords = countSpokenWords(refinedParsed.script);
+          // Keep the refined script if it moved closer to targetWpm
+          if (Math.abs(refinedWords - targetWpm) < Math.abs(wordCount - targetWpm)) {
+            validated = refinedParsed;
+            wordCount = refinedWords;
+            provider = refined.result.provider;
+          }
+        } catch {
+          // Keep original valid script if refinement returned malformed JSON.
+        }
+      }
+    }
+
+    const estimatedSeconds = Math.max(20, Math.round((wordCount / targetWpm) * 60));
 
     return NextResponse.json({
       title: validated.title,
       script: validated.script,
       wordCount,
-      targetWordBudget,
+      targetWpm,
+      targetWordBudget: targetWpm,
       estimatedSeconds,
-      provider: rawResult.provider,
+      provider,
     });
   } catch {
     return NextResponse.json(

@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Clock,
   FileEdit,
+  Gauge,
   Globe,
   Headphones,
   Loader2,
@@ -24,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
+import { countSpokenWords } from "@/lib/metrics/tokens";
 import { cn } from "@/lib/utils";
 import { useShadowTimerStore } from "@/stores/shadow-timer-store";
 import {
@@ -32,14 +34,18 @@ import {
   type AiClipRecord,
   type CefrLevel,
   type ShadowingAccent,
+  type TtsEnginePreference,
 } from "@/types/domain";
 import { deleteAiClipAction } from "../actions";
 import {
-  AI_SPEED_OPTIONS,
   AI_TOPIC_PRESETS,
   AI_VOICE_CATALOG,
   SHADOWING_ACCENT_META,
   SHADOWING_CEFR_WORD_BUDGETS,
+  SHADOWING_WPM_MAX,
+  SHADOWING_WPM_MIN,
+  SHADOWING_WPM_PRESETS,
+  SHADOWING_WPM_STEP,
 } from "../constants";
 import { formatClockTime } from "../lib/youtube";
 import type { AiShadowingPageData } from "../queries";
@@ -65,6 +71,7 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
   const [shopCredits, setShopCredits] = React.useState(initialData.shopAiCredits);
   const quotaLimit = initialData.dailyQuotaLimit;
   const hasTtsProvider = initialData.aiProviders.deepgram || initialData.aiProviders.gemini;
+  const hasBothTtsEngines = initialData.aiProviders.deepgram && initialData.aiProviders.gemini;
   const quotaRemaining = Math.max(0, quotaLimit - quotaUsed);
   const totalAvailableGenerations = quotaRemaining + shopCredits;
 
@@ -73,9 +80,12 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
   // Generator controls
   const [topic, setTopic] = React.useState("Job interviews: introducing yourself with confidence");
   const [cefrLevel, setCefrLevel] = React.useState<CefrLevel>(initialData.userCefrLevel);
+  const [targetWpm, setTargetWpm] = React.useState<number>(
+    SHADOWING_CEFR_WORD_BUDGETS[initialData.userCefrLevel],
+  );
   const [accent, setAccent] = React.useState<ShadowingAccent>("US");
-  const [voice, setVoice] = React.useState<string>("Kore");
-  const [speed, setSpeed] = React.useState<number>(1.0);
+  const [voice, setVoice] = React.useState<string>("Sulafat");
+  const [ttsEngine, setTtsEngine] = React.useState<TtsEnginePreference>("auto");
 
   // Script review / generation state
   const [draftScript, setDraftScript] = React.useState("");
@@ -156,7 +166,7 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
 
       stopVoicePreview();
       const seq = previewSeqRef.current;
-      const cacheKey = `${nextVoiceId}:${accent}`;
+      const cacheKey = `${nextVoiceId}:${accent}:${ttsEngine}`;
 
       let audio = previewAudioRef.current;
       if (!audio) {
@@ -201,7 +211,7 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
 
       try {
         const res = await fetch(
-          `/api/ai/tts/preview?voice=${encodeURIComponent(nextVoiceId)}&accent=${encodeURIComponent(accent)}`,
+          `/api/ai/tts/preview?voice=${encodeURIComponent(nextVoiceId)}&accent=${encodeURIComponent(accent)}&engine=${encodeURIComponent(ttsEngine)}`,
           { signal: controller.signal },
         );
 
@@ -230,7 +240,7 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
         }
       }
     },
-    [accent, hasTtsProvider, previewState, stopVoicePreview, voice],
+    [accent, hasTtsProvider, previewState, stopVoicePreview, ttsEngine, voice],
   );
 
   const activeCamp = React.useMemo(
@@ -281,6 +291,7 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
           topic: topic.trim(),
           cefrLevel,
           accent,
+          targetWpm,
         }),
       });
       const json = (await res.json()) as {
@@ -325,12 +336,16 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
           cefrLevel,
           accent,
           voice,
-          speed,
+          speed: 1.0,
+          targetWpm,
+          ttsEngine,
           script: scriptText.trim(),
         }),
       });
       const json = (await res.json()) as {
         clip?: AiClipRecord;
+        actualWpm?: number;
+        wordCount?: number;
         quota?: {
           used: number;
           limit: number;
@@ -357,10 +372,12 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
         setQuotaUsed((u) => u + 1);
       }
       setShowScriptEditor(false);
+      const durLabel = formatClockTime(json.clip.duration_seconds);
+      const wpmLabel = json.actualWpm ? ` · ~${json.actualWpm} WPM` : "";
       toast.success(
         json.quota?.usedShopCredit
-          ? "1-minute AI clip ready! (Used 1 Shop AI credit)"
-          : "Your 1-minute AI shadowing clip is ready!",
+          ? `Clip ready (${durLabel}${wpmLabel})! Used 1 Shop AI credit.`
+          : `1-minute clip ready (${durLabel}${wpmLabel})!`,
       );
     } catch {
       toast.error("Network error while generating AI voice.");
@@ -529,10 +546,10 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
             </div>
           </div>
 
-          {/* CEFR Level + Accent + Pace */}
+          {/* CEFR Level + Accent + Target Speaking Pace (WPM) */}
           <div className="grid gap-4 lg:grid-cols-12">
-            <div className="space-y-2 lg:col-span-6">
-              <Label>CEFR Level (controls vocabulary &amp; word budget)</Label>
+            <div className="space-y-2 lg:col-span-5">
+              <Label>CEFR Level (vocabulary &amp; grammar complexity)</Label>
               <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
                 {CEFR_LEVELS.map((lvl) => {
                   const active = cefrLevel === lvl;
@@ -540,7 +557,10 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
                     <button
                       key={lvl}
                       type="button"
-                      onClick={() => setCefrLevel(lvl)}
+                      onClick={() => {
+                        setCefrLevel(lvl);
+                        setTargetWpm(SHADOWING_CEFR_WORD_BUDGETS[lvl]);
+                      }}
                       className={cn(
                         "flex flex-col items-center rounded-[var(--radius-sm)] border px-2 py-2 text-center transition-colors",
                         active
@@ -550,8 +570,52 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
                     >
                       <span className="text-[13px] font-bold">{lvl}</span>
                       <span className="font-mono text-[10px] opacity-80">
-                        ~{SHADOWING_CEFR_WORD_BUDGETS[lvl]}w
+                        {SHADOWING_CEFR_WORD_BUDGETS[lvl]} wpm
                       </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2 lg:col-span-4">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="ai-target-wpm" className="flex items-center gap-1.5">
+                  <Gauge className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  Target speed (for ~1:00 clip)
+                </Label>
+                <span className="font-mono rounded-[var(--radius-sm)] bg-primary-soft px-2 py-0.5 text-[12px] font-semibold text-primary tabular-nums">
+                  {targetWpm} WPM
+                </span>
+              </div>
+              <input
+                id="ai-target-wpm"
+                type="range"
+                min={SHADOWING_WPM_MIN}
+                max={SHADOWING_WPM_MAX}
+                step={SHADOWING_WPM_STEP}
+                value={targetWpm}
+                onChange={(e) => setTargetWpm(Number(e.target.value))}
+                aria-label="Target speaking speed in words per minute"
+                className="h-2 w-full cursor-pointer accent-[var(--primary)]"
+              />
+              <div className="flex flex-wrap gap-1">
+                {SHADOWING_WPM_PRESETS.map((preset) => {
+                  const active = targetWpm === preset.wpm;
+                  return (
+                    <button
+                      key={preset.wpm}
+                      type="button"
+                      title={preset.hint}
+                      onClick={() => setTargetWpm(preset.wpm)}
+                      className={cn(
+                        "font-mono rounded-full border px-2 py-0.5 text-[11px] transition-colors",
+                        active
+                          ? "border-primary bg-primary-soft font-semibold text-primary"
+                          : "border-border bg-bg-subtle text-text-muted hover:bg-surface-2 hover:text-text",
+                      )}
+                    >
+                      {preset.label} · {preset.wpm}
                     </button>
                   );
                 })}
@@ -576,46 +640,67 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
                 ))}
               </select>
             </div>
-
-            <div className="space-y-2 lg:col-span-3">
-              <Label htmlFor="ai-speed">Delivery pace</Label>
-              <select
-                id="ai-speed"
-                value={speed}
-                onChange={(e) => setSpeed(Number(e.target.value))}
-                className="flex h-11 w-full rounded-[var(--radius-sm)] border border-border bg-surface-2 px-3 text-[14px] text-text focus-visible:outline-2 focus-visible:outline-focus"
-              >
-                {AI_SPEED_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
           </div>
 
-          {/* Voice picker */}
-          <div className="space-y-2">
+          {/* Voice picker + optional Voice Engine selector */}
+          <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Label>Voice</Label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Label>Voice ({AI_VOICE_CATALOG.length} natural studio voices)</Label>
                 <span className="text-[12px] text-text-muted">
-                  Click any voice to hear a quick sample
+                  Click any voice to hear a crystal-clear 24 kHz sample
                 </span>
               </div>
-              {previewState && (
-                <button
-                  type="button"
-                  onClick={stopVoicePreview}
-                  aria-label="Stop voice preview"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary-soft px-2.5 py-0.5 text-[11px] font-semibold text-primary transition-colors hover:opacity-90"
-                >
-                  <Square className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
-                  {previewState.status === "loading" ? "Cancel preview" : "Stop preview"}
-                </button>
-              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                {hasBothTtsEngines && (
+                  <div
+                    className="inline-flex items-center rounded-[var(--radius-sm)] border border-border bg-bg-subtle p-0.5 text-[11px]"
+                    role="group"
+                    aria-label="Voice synthesis engine"
+                  >
+                    {(
+                      [
+                        { id: "auto", label: "Auto" },
+                        { id: "gemini", label: "Studio Natural" },
+                        { id: "deepgram", label: "Fast Crisp" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          stopVoicePreview();
+                          setTtsEngine(opt.id);
+                        }}
+                        className={cn(
+                          "rounded-[var(--radius-sm)] px-2 py-1 font-medium transition-colors",
+                          ttsEngine === opt.id
+                            ? "bg-primary text-primary-fg shadow-sm"
+                            : "text-text-muted hover:text-text",
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {previewState && (
+                  <button
+                    type="button"
+                    onClick={stopVoicePreview}
+                    aria-label="Stop voice preview"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary-soft px-2.5 py-0.5 text-[11px] font-semibold text-primary transition-colors hover:opacity-90"
+                  >
+                    <Square className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+                    {previewState.status === "loading" ? "Cancel preview" : "Stop preview"}
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
               {AI_VOICE_CATALOG.map((v) => {
                 const active = voice === v.id;
                 const isLoadingPreview =
@@ -627,7 +712,7 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
                     key={v.id}
                     type="button"
                     aria-pressed={active}
-                    aria-label={`${v.label} voice — ${v.tone}. ${
+                    aria-label={`${v.label} (${v.gender}) voice — ${v.tone}. ${
                       isPlayingPreview
                         ? "Playing sample, click to stop"
                         : isLoadingPreview
@@ -666,14 +751,18 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
                         )}
                         {v.label}
                       </span>
-                      {isPlayingPreview && (
+                      {isPlayingPreview ? (
                         <span
                           aria-hidden="true"
-                          className="inline-flex items-end gap-0.5 h-3"
+                          className="inline-flex h-3 items-end gap-0.5"
                         >
-                          <span className="w-0.5 h-1.5 rounded-full bg-primary motion-safe:animate-pulse" />
-                          <span className="w-0.5 h-3 rounded-full bg-primary motion-safe:animate-pulse [animation-delay:150ms]" />
-                          <span className="w-0.5 h-2 rounded-full bg-primary motion-safe:animate-pulse [animation-delay:300ms]" />
+                          <span className="h-1.5 w-0.5 rounded-full bg-primary motion-safe:animate-pulse" />
+                          <span className="h-3 w-0.5 rounded-full bg-primary motion-safe:animate-pulse [animation-delay:150ms]" />
+                          <span className="h-2 w-0.5 rounded-full bg-primary motion-safe:animate-pulse [animation-delay:300ms]" />
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-medium uppercase tracking-wide text-text-faint">
+                          {v.gender === "female" ? "F" : "M"}
                         </span>
                       )}
                     </span>
@@ -745,8 +834,9 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
           {/* Action Buttons */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
             <p className="text-[12px] text-text-muted">
-              Generates ~{SHADOWING_CEFR_WORD_BUDGETS[cefrLevel]} words (~1 min) and saves privately
-              to <span className="font-medium text-text">My AI Clips</span>.
+              Generates ~<span className="font-mono font-semibold text-text">{targetWpm} words</span>{" "}
+              spoken at ~<span className="font-mono font-semibold text-text">{targetWpm} WPM</span>{" "}
+              (~1:00) and saves privately to <span className="font-medium text-text">My AI Clips</span>.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -790,7 +880,13 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
       </Card>
 
       {/* Active AI Clip Shadowing Workspace */}
-      {activeClip && (
+      {activeClip && (() => {
+        const activeWordCount = countSpokenWords(activeClip.script);
+        const activeActualWpm =
+          activeClip.duration_seconds > 0 && activeWordCount > 0
+            ? Math.round((activeWordCount / activeClip.duration_seconds) * 60)
+            : null;
+        return (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -803,6 +899,12 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
                 <Globe className="h-3 w-3" aria-hidden="true" />
                 {activeClip.accent}
               </Badge>
+              {activeActualWpm !== null && (
+                <Badge variant="ember" className="gap-1 font-mono text-[11px]">
+                  <Gauge className="h-3 w-3" aria-hidden="true" />
+                  {activeActualWpm} WPM · {activeWordCount}w
+                </Badge>
+              )}
               <h2 className="text-[20px] font-bold text-text">{activeClip.topic}</h2>
             </div>
           </div>
@@ -841,7 +943,8 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
             hasEvaluatedRecording={hasEvaluatedRecording}
           />
         </section>
-      )}
+        );
+      })()}
 
       {/* My AI Clips Library */}
       <section className="space-y-3">
@@ -876,6 +979,11 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {filteredClips.map((clip) => {
               const isSelected = clip.id === selectedClipId;
+              const clipWords = countSpokenWords(clip.script);
+              const clipWpm =
+                clip.duration_seconds > 0 && clipWords > 0
+                  ? Math.round((clipWords / clip.duration_seconds) * 60)
+                  : null;
               return (
                 <Card
                   key={clip.id}
@@ -897,6 +1005,7 @@ export function AiShadowingClient({ initialData, initialClipId }: AiShadowingCli
                       <span className="font-mono inline-flex items-center gap-1 text-[11px] text-text-faint">
                         <Clock className="h-3 w-3" aria-hidden="true" />
                         {formatClockTime(clip.duration_seconds)}
+                        {clipWpm ? ` · ${clipWpm} wpm` : ""}
                       </span>
                     </div>
                     <h3 className="line-clamp-2 text-[15px] font-semibold text-text">

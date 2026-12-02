@@ -1,7 +1,16 @@
 import { z } from "zod";
 import { SHADOWING_CATEGORIES } from "@/features/camps/constants";
-import { AI_PROVIDER_MODES, CEFR_LEVELS, SHADOWING_ACCENTS } from "@/types/domain";
-import { AI_VOICE_CATALOG } from "./constants";
+import {
+  AI_PROVIDER_MODES,
+  CEFR_LEVELS,
+  SHADOWING_ACCENTS,
+  TTS_ENGINE_PREFERENCES,
+} from "@/types/domain";
+import {
+  AI_VOICE_CATALOG,
+  SHADOWING_WPM_MAX,
+  SHADOWING_WPM_MIN,
+} from "./constants";
 import { extractYouTubeId } from "./lib/youtube";
 
 const VALID_VOICE_IDS = AI_VOICE_CATALOG.map((v) => v.id) as [string, ...string[]];
@@ -9,11 +18,18 @@ const VALID_VOICE_IDS = AI_VOICE_CATALOG.map((v) => v.id) as [string, ...string[
 export const videoIdSchema = z.string().uuid("Invalid video ID.");
 export const aiClipIdSchema = z.string().uuid("Invalid AI clip ID.");
 
+export const transcriptCueWordSchema = z.object({
+  w: z.string().trim().min(1).max(80),
+  start: z.number().finite().min(0),
+  end: z.number().finite().min(0),
+});
+
 export const transcriptCueSchema = z
   .object({
     start: z.number().finite().min(0),
     end: z.number().finite().min(0),
     text: z.string().trim().min(1).max(600),
+    words: z.array(transcriptCueWordSchema).max(200).optional(),
   })
   .refine((cue) => cue.end >= cue.start, { message: "Cue end must be >= start" });
 
@@ -42,14 +58,15 @@ export const addVideoSchema = z.object({
   cefrLevel: z.enum(CEFR_LEVELS),
   category: z.enum(SHADOWING_CATEGORIES),
   accent: z.enum(SHADOWING_ACCENTS).default("US"),
-  transcriptRaw: z.string().max(40000).default(""),
+  transcriptRaw: z.string().max(120000).default(""),
+  transcriptCues: z.array(transcriptCueSchema).max(2500).optional(),
 });
 
 export type AddVideoInput = z.infer<typeof addVideoSchema>;
 
 export const updateVideoTranscriptSchema = z.object({
   videoId: videoIdSchema,
-  transcriptRaw: z.string().max(40000),
+  transcriptRaw: z.string().max(120000),
   durationSeconds: z.number().int().min(0).max(14400).optional(),
 });
 
@@ -88,6 +105,12 @@ export const generateScriptSchema = z.object({
     .max(200),
   cefrLevel: z.enum(CEFR_LEVELS).default("B1"),
   accent: z.enum(SHADOWING_ACCENTS).default("US"),
+  targetWpm: z
+    .number()
+    .int()
+    .min(SHADOWING_WPM_MIN)
+    .max(SHADOWING_WPM_MAX)
+    .optional(),
   provider: z.enum(AI_PROVIDER_MODES).optional(),
 });
 
@@ -97,8 +120,15 @@ export const generateTtsSchema = z.object({
   topic: z.string().trim().min(2).max(200),
   cefrLevel: z.enum(CEFR_LEVELS).default("B1"),
   accent: z.enum(SHADOWING_ACCENTS).default("US"),
-  voice: z.enum(VALID_VOICE_IDS).default("Kore"),
+  voice: z.enum(VALID_VOICE_IDS).default("Sulafat"),
   speed: z.number().min(0.5).max(1.5).default(1.0),
+  targetWpm: z
+    .number()
+    .int()
+    .min(SHADOWING_WPM_MIN)
+    .max(SHADOWING_WPM_MAX)
+    .optional(),
+  ttsEngine: z.enum(TTS_ENGINE_PREFERENCES).default("auto"),
   script: z.string().trim().min(20, "Script must be at least 20 characters.").max(4000),
 });
 
@@ -107,6 +137,7 @@ export type GenerateTtsInput = z.infer<typeof generateTtsSchema>;
 export const voicePreviewQuerySchema = z.object({
   voice: z.enum(VALID_VOICE_IDS),
   accent: z.enum(SHADOWING_ACCENTS).default("US"),
+  engine: z.enum(TTS_ENGINE_PREFERENCES).default("auto"),
 });
 
 export type VoicePreviewQueryInput = z.infer<typeof voicePreviewQuerySchema>;

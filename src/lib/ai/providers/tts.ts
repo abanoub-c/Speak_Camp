@@ -1,6 +1,11 @@
-import { AI_SPEED_OPTIONS, SHADOWING_ACCENT_META } from "@/features/shadowing/constants";
-import { ensureWavAudio } from "@/lib/audio/wav";
-import type { ShadowingAccent } from "@/types/domain";
+import {
+  AI_SPEED_OPTIONS,
+  AI_VOICE_CATALOG,
+  SHADOWING_ACCENT_META,
+} from "@/features/shadowing/constants";
+import { concatWavBuffers, ensureWavAudio } from "@/lib/audio/wav";
+import { countSpokenWords } from "@/lib/metrics/tokens";
+import type { ShadowingAccent, TtsEnginePreference } from "@/types/domain";
 import { getGeminiClient, normalizeGeminiError } from "../gemini";
 import {
   AiConfigError,
@@ -14,12 +19,27 @@ import {
 const DEEPGRAM_SPEAK_URL = "https://api.deepgram.com/v1/speak";
 const DEEPGRAM_MAX_CHARS_PER_CHUNK = 1850;
 const DEEPGRAM_TTS_TIMEOUT_MS = 25_000;
+const DEEPGRAM_WAV_SAMPLE_RATE = 24000;
+
+/**
+ * Calibrated baseline speaking pace (WPM) of Deepgram Aura-2 English voices at `speed=1.0`.
+ * Used to compute the native `speed` query param so a 125-word script at 125 WPM renders
+ * cleanly at ~60 seconds instead of rushing through in ~42 seconds.
+ */
+export const DEEPGRAM_AURA2_BASELINE_WPM = 165;
+export const DEEPGRAM_AURA2_MIN_SPEED = 0.72;
+export const DEEPGRAM_AURA2_MAX_SPEED = 1.35;
 
 export interface TtsSynthesisInput {
   text: string;
   voice: string;
   accent: ShadowingAccent;
+  /** Legacy/relative speed factor (0.5..1.5), used when `targetWpm` is not provided. */
   speed?: number;
+  /** Explicit target speaking rate in WPM (e.g. 125 WPM -> ~60s for 125 words). */
+  targetWpm?: number;
+  /** Preferred synthesis engine (`auto` chooses best for pace/accent). */
+  preferredEngine?: TtsEnginePreference;
   /** Preview mode uses a shorter prompt instruction for Gemini fallback. */
   isPreview?: boolean;
 }
@@ -28,47 +48,89 @@ export interface TtsSynthesisResult {
   buffer: Buffer;
   mimeType: "audio/mpeg" | "audio/wav";
   fileExtension: "mp3" | "wav";
-  /** Exact duration for WAV; estimated duration for MP3 (refined by Nova-3 alignment). */
+  /** Exact duration derived from 24 kHz WAV PCM bytes (or refined by Nova-3 alignment). */
   estimatedDurationSec: number;
   provider: string;
   engine: "deepgram" | "gemini";
   fallbackUsed: boolean;
 }
 
+function isMaleVoice(voice: string): boolean {
+  const entry = AI_VOICE_CATALOG.find((v) => v.id === voice);
+  if (entry) return entry.gender === "male";
+  return (
+    voice === "Puck" ||
+    voice === "Charon" ||
+    voice === "Fenrir" ||
+    voice === "Iapetus" ||
+    voice === "Rasalgethi"
+  );
+}
+
 /**
- * Maps SpeakCamp's voice personas + chosen regional accent to verified Deepgram Aura-2
- * English voices (`aura-2-<voice>-en`).
+ * Maps SpeakCamp's 10 natural voice personas + chosen regional accent to verified Deepgram
+ * Aura-2 English voices (`aura-2-<voice>-en`), preserving gender and regional accent cleanly.
  */
 export function resolveDeepgramAura2Voice(voice: string, accent: ShadowingAccent): string {
+  const male = isMaleVoice(voice);
+
   if (accent === "AU") {
-    return "aura-2-hyperion-en";
+    // Verified Australian English Aura-2 voices (Hyperion = male, Theia = female)
+    return male ? "aura-2-hyperion-en" : "aura-2-theia-en";
   }
 
   if (accent === "UK") {
-    // Verified British English Aura-2 voices
-    if (voice === "Puck" || voice === "Charon" || voice === "Fenrir") {
-      return "aura-2-draco-en";
-    }
-    return "aura-2-pandora-en";
+    // Verified British English Aura-2 voices (Draco = male, Pandora = female)
+    return male ? "aura-2-draco-en" : "aura-2-pandora-en";
   }
 
   // Verified American/General English Aura-2 voices matched to SpeakCamp personas
   switch (voice) {
+    case "Sulafat":
+      return "aura-2-helena-en";
+    case "Iapetus":
+      return "aura-2-odysseus-en";
     case "Kore":
       return "aura-2-thalia-en";
     case "Puck":
       return "aura-2-apollo-en";
+    case "Erinome":
+      return "aura-2-athena-en";
+    case "Rasalgethi":
+      return "aura-2-orion-en";
     case "Zephyr":
       return "aura-2-andromeda-en";
-    case "Aoede":
-      return "aura-2-theia-en";
     case "Charon":
       return "aura-2-arcas-en";
+    case "Aoede":
+      return "aura-2-luna-en";
     case "Fenrir":
-      return "aura-2-draco-en";
+      return "aura-2-jupiter-en";
     default:
       return DEEPGRAM_MODELS.ttsDefault;
   }
+}
+
+/**
+ * Computes the calibrated Deepgram Aura-2 `speed` query parameter (`0.72..1.35`)
+ * so synthesized speech naturally tracks the learner's chosen WPM.
+ */
+export function computeDeepgramAura2Speed(targetWpm?: number, fallbackSpeed?: number): number {
+  if (typeof targetWpm === "number" && Number.isFinite(targetWpm) && targetWpm > 0) {
+    const raw = targetWpm / DEEPGRAM_AURA2_BASELINE_WPM;
+    const clamped = Math.max(DEEPGRAM_AURA2_MIN_SPEED, Math.min(DEEPGRAM_AURA2_MAX_SPEED, raw));
+    return Math.round(clamped * 100) / 100;
+  }
+
+  if (typeof fallbackSpeed === "number" && Number.isFinite(fallbackSpeed) && fallbackSpeed > 0) {
+    const clamped = Math.max(
+      DEEPGRAM_AURA2_MIN_SPEED,
+      Math.min(DEEPGRAM_AURA2_MAX_SPEED, fallbackSpeed),
+    );
+    return Math.round(clamped * 100) / 100;
+  }
+
+  return 1.0;
 }
 
 /**
@@ -112,34 +174,30 @@ export function splitTextForTtsChunks(
   return chunks.filter(Boolean);
 }
 
-/**
- * Rough duration estimate from MP3 byte length (Deepgram Aura-2 MP3 defaults to ~48 kbps)
- * or word count, used only as a fallback when Nova-3 alignment isn't run.
- */
-function estimateMp3DurationSec(mp3ByteLength: number, text: string): number {
-  const words = text.trim().split(/\s+/).filter(Boolean).length;
-  const wordEstimate = words > 0 ? Math.max(1.5, (words / 145) * 60) : 0;
-  // Deepgram Aura-2 MP3 is typically 48 kbps (~6000 bytes/sec).
-  const byteEstimate = mp3ByteLength > 0 ? mp3ByteLength / 6000 : 0;
-  const best = byteEstimate > 0.5 && byteEstimate < 600 ? byteEstimate : wordEstimate;
-  return Math.round(Math.max(1, best) * 100) / 100;
-}
-
 async function fetchDeepgramSpeakChunk(
   apiKey: string,
   model: string,
   text: string,
+  speed: number,
+  includeSpeed: boolean,
 ): Promise<Buffer> {
   const url = new URL(DEEPGRAM_SPEAK_URL);
   url.searchParams.set("model", model);
-  url.searchParams.set("encoding", "mp3");
+  // Lossless 24 kHz 16-bit WAV avoids 48 kbps MP3 sibilance/compression harshness
+  // and gives crystal-clear consonant articulation for English shadowing.
+  url.searchParams.set("encoding", "linear16");
+  url.searchParams.set("container", "wav");
+  url.searchParams.set("sample_rate", String(DEEPGRAM_WAV_SAMPLE_RATE));
+  if (includeSpeed && Math.abs(speed - 1.0) >= 0.02) {
+    url.searchParams.set("speed", speed.toFixed(2));
+  }
 
   const response = await fetch(url.toString(), {
     method: "POST",
     headers: {
       Authorization: `Token ${apiKey}`,
       "Content-Type": "application/json",
-      Accept: "audio/mpeg",
+      Accept: "audio/wav",
     },
     body: JSON.stringify({ text }),
     signal: AbortSignal.timeout(DEEPGRAM_TTS_TIMEOUT_MS),
@@ -183,38 +241,58 @@ export async function synthesizeWithDeepgramAura2(
     throw new Error("TTS text is empty.");
   }
 
-  async function renderWithModel(model: string): Promise<Buffer> {
+  const calibratedSpeed = input.isPreview
+    ? 0.92
+    : computeDeepgramAura2Speed(input.targetWpm, input.speed);
+
+  async function renderWithModel(model: string, includeSpeed: boolean): Promise<Buffer[]> {
     const buffers: Buffer[] = [];
     for (const chunk of chunks) {
-      buffers.push(await fetchDeepgramSpeakChunk(apiKey!, model, chunk));
+      buffers.push(await fetchDeepgramSpeakChunk(apiKey!, model, chunk, calibratedSpeed, includeSpeed));
     }
-    return buffers.length === 1 ? buffers[0]! : Buffer.concat(buffers);
+    return buffers;
   }
 
   let activeModel = primaryModel;
-  let mp3Buffer: Buffer;
+  let chunkBuffers: Buffer[];
+
   try {
-    mp3Buffer = await renderWithModel(primaryModel);
+    chunkBuffers = await renderWithModel(primaryModel, true);
   } catch (err) {
-    // If a regional voice model ID is unavailable on the account, retry once with default Aura-2 voice.
-    if (
-      primaryModel !== DEEPGRAM_MODELS.ttsDefault &&
-      !(err instanceof AiQuotaError) &&
-      err instanceof Error &&
-      /\(400|\(404/i.test(err.message)
-    ) {
+    const isClient400 =
+      !(err instanceof AiQuotaError) && err instanceof Error && /\(400|\(404/i.test(err.message);
+
+    // Retry cleanly if `speed` param or a regional voice ID isn't accepted on the account.
+    if (isClient400 && Math.abs(calibratedSpeed - 1.0) >= 0.02) {
+      try {
+        chunkBuffers = await renderWithModel(primaryModel, false);
+      } catch (retryErr) {
+        if (primaryModel !== DEEPGRAM_MODELS.ttsDefault && !(retryErr instanceof AiQuotaError)) {
+          activeModel = DEEPGRAM_MODELS.ttsDefault;
+          chunkBuffers = await renderWithModel(activeModel, false);
+        } else {
+          throw retryErr;
+        }
+      }
+    } else if (isClient400 && primaryModel !== DEEPGRAM_MODELS.ttsDefault) {
       activeModel = DEEPGRAM_MODELS.ttsDefault;
-      mp3Buffer = await renderWithModel(activeModel);
+      chunkBuffers = await renderWithModel(activeModel, true);
     } else {
       throw err;
     }
   }
 
+  const mergedWav = concatWavBuffers(chunkBuffers, {
+    sampleRate: DEEPGRAM_WAV_SAMPLE_RATE,
+    channels: 1,
+    bitsPerSample: 16,
+  });
+
   return {
-    buffer: mp3Buffer,
-    mimeType: "audio/mpeg",
-    fileExtension: "mp3",
-    estimatedDurationSec: estimateMp3DurationSec(mp3Buffer.byteLength, input.text),
+    buffer: mergedWav.buffer,
+    mimeType: "audio/wav",
+    fileExtension: "wav",
+    estimatedDurationSec: mergedWav.durationSeconds,
     provider: `deepgram:${activeModel}`,
     engine: "deepgram",
   };
@@ -224,20 +302,27 @@ export async function synthesizeWithGeminiTts(
   input: TtsSynthesisInput,
 ): Promise<Omit<TtsSynthesisResult, "fallbackUsed">> {
   const accentHint = SHADOWING_ACCENT_META[input.accent].styleHint;
+  const wordCount = countSpokenWords(input.text);
   const speed = input.speed ?? 1.0;
   const speedOption =
     AI_SPEED_OPTIONS.find((opt) => Math.abs(opt.value - speed) < 0.08) ?? AI_SPEED_OPTIONS[1]!;
 
+  const paceDirection =
+    typeof input.targetWpm === "number" && Number.isFinite(input.targetWpm)
+      ? `at a steady, natural pace of approximately ${input.targetWpm} words per minute so this ${wordCount}-word script takes roughly 60 seconds, with crisp articulation and gentle natural pauses at commas and sentence endings`
+      : speedOption.promptHint;
+
   const prompt = input.isPreview
     ? [
-        `Read this short English voice preview naturally in a ${accentHint} accent at a clear conversational pace.`,
+        `Read this short English voice preview warmly and naturally in a ${accentHint} accent at a clear, relaxed conversational pace.`,
         `Read ONLY the exact sentence below without adding anything else:`,
         "",
         input.text,
       ].join("\n")
     : [
-        `Read the following English shadowing script aloud naturally in a ${accentHint} accent, ${speedOption.promptHint}.`,
-        `Read ONLY the exact script text below with clear articulation and natural phrasing. Do not add any intro or commentary:`,
+        `Read the following English shadowing script aloud naturally in a ${accentHint} accent, ${paceDirection}.`,
+        `Sound like a real, friendly human speaker with natural intonation and breath pauses — never rushed or robotic.`,
+        `Read ONLY the exact script text below. Do not add any intro or commentary:`,
         "",
         input.text,
       ].join("\n");
@@ -286,24 +371,64 @@ export async function synthesizeWithGeminiTts(
 }
 
 /**
- * Synthesizes shadowing audio using Deepgram Aura-2 primary (<1s, compact MP3, native US/UK/AU voices)
- * with automatic fallback to Gemini TTS (`gemini-2.5-flash-preview-tts`).
+ * Resolves the ordered TTS provider failover chain for a given synthesis request.
  */
-export async function synthesizeSpeechWithFallback(
-  input: TtsSynthesisInput,
-): Promise<TtsSynthesisResult> {
-  const configured = getConfiguredAiProviders();
+export function resolveTtsEngineChain(
+  configured: { deepgram: boolean; gemini: boolean },
+  options: {
+    accent: ShadowingAccent;
+    targetWpm?: number;
+    preferredEngine?: TtsEnginePreference;
+  },
+): Array<"deepgram" | "gemini"> {
+  const pref = options.preferredEngine ?? "auto";
   const chain: Array<"deepgram" | "gemini"> = [];
 
-  // For Indian English where Aura-2 lacks a dedicated native voice, prefer Gemini if configured,
-  // otherwise use Deepgram Aura-2 first for every accent for sub-second speed and compact MP3s.
-  if (input.accent === "IN" && configured.gemini) {
+  if (pref === "gemini") {
+    if (configured.gemini) chain.push("gemini");
+    if (configured.deepgram) chain.push("deepgram");
+    return chain;
+  }
+
+  if (pref === "deepgram") {
+    if (configured.deepgram) chain.push("deepgram");
+    if (configured.gemini) chain.push("gemini");
+    return chain;
+  }
+
+  // Auto mode: prefer Gemini Studio Natural for slow learner paces (< 115 WPM, below Aura-2's
+  // 0.72 speed floor) or Indian/Irish accents where Gemini natively adapts phrasing & accent;
+  // otherwise use Deepgram Aura-2 24 kHz lossless WAV for sub-second clarity with Gemini fallback.
+  const preferGemini =
+    configured.gemini &&
+    (options.accent === "IN" ||
+      options.accent === "IE" ||
+      (typeof options.targetWpm === "number" && options.targetWpm < 115));
+
+  if (preferGemini) {
     chain.push("gemini");
     if (configured.deepgram) chain.push("deepgram");
   } else {
     if (configured.deepgram) chain.push("deepgram");
     if (configured.gemini) chain.push("gemini");
   }
+
+  return chain;
+}
+
+/**
+ * Synthesizes shadowing audio using Deepgram Aura-2 (24 kHz lossless WAV with calibrated `speed`)
+ * and/or Gemini Studio Natural TTS (`gemini-2.5-flash-preview-tts`) with automatic failover.
+ */
+export async function synthesizeSpeechWithFallback(
+  input: TtsSynthesisInput,
+): Promise<TtsSynthesisResult> {
+  const configured = getConfiguredAiProviders();
+  const chain = resolveTtsEngineChain(configured, {
+    accent: input.accent,
+    targetWpm: input.targetWpm,
+    preferredEngine: input.preferredEngine,
+  });
 
   if (chain.length === 0) {
     throw new AiConfigError(

@@ -23,6 +23,7 @@ import {
   SHADOWING_ACCENTS,
   type CefrLevel,
   type ShadowingAccent,
+  type TranscriptCue,
   type VideoRecord,
 } from "@/types/domain";
 import { addVideoAction, lookupYouTubeMetadataAction } from "../actions";
@@ -30,6 +31,7 @@ import { SHADOWING_ACCENT_META } from "../constants";
 import {
   extractYouTubeId,
   formatClockTime,
+  formatTranscriptForEditor,
   parseTranscriptText,
 } from "../lib/youtube";
 
@@ -57,6 +59,9 @@ export function AddVideoDialog({
   const [category, setCategory] = React.useState<(typeof SHADOWING_CATEGORIES)[number]>("Daily life");
   const [accent, setAccent] = React.useState<ShadowingAccent>("US");
   const [transcriptRaw, setTranscriptRaw] = React.useState("");
+  const [autoFetchedCues, setAutoFetchedCues] = React.useState<TranscriptCue[] | null>(null);
+  const [transcriptSource, setTranscriptSource] = React.useState<"manual" | "auto" | "none">("none");
+  const [transcriptEditedManually, setTranscriptEditedManually] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [fetchedId, setFetchedId] = React.useState<string | null>(null);
 
@@ -69,9 +74,12 @@ export function AddVideoDialog({
   }, [durationMinutes, durationSecondsPart]);
 
   const parsedCueCount = React.useMemo(() => {
+    if (!transcriptEditedManually && autoFetchedCues && autoFetchedCues.length > 0) {
+      return autoFetchedCues.length;
+    }
     if (!transcriptRaw.trim()) return 0;
     return parseTranscriptText(transcriptRaw, totalDurationSeconds).length;
-  }, [transcriptRaw, totalDurationSeconds]);
+  }, [transcriptRaw, totalDurationSeconds, autoFetchedCues, transcriptEditedManually]);
 
   function resetForm() {
     setUrlOrId("");
@@ -84,6 +92,9 @@ export function AddVideoDialog({
     setCategory("Daily life");
     setAccent("US");
     setTranscriptRaw("");
+    setAutoFetchedCues(null);
+    setTranscriptSource("none");
+    setTranscriptEditedManually(false);
     setFetchedId(null);
   }
 
@@ -111,7 +122,19 @@ export function AddVideoDialog({
       setDurationSecondsPart(String(s).padStart(2, "0"));
     }
 
-    toast.success("Video details loaded from YouTube.");
+    if (res.data.transcriptCues.length > 0) {
+      setAutoFetchedCues(res.data.transcriptCues);
+      setTranscriptSource(res.data.transcriptSource);
+      setTranscriptRaw(formatTranscriptForEditor(res.data.transcriptCues));
+      setTranscriptEditedManually(false);
+      toast.success(
+        `Loaded video details + ${res.data.transcriptCues.length} synced transcript lines from YouTube!`,
+      );
+    } else {
+      setAutoFetchedCues(null);
+      setTranscriptSource("none");
+      toast.success("Video details loaded from YouTube (no captions found — you can paste a transcript below).");
+    }
   }
 
   async function handleSubmit(event: React.FormEvent) {
@@ -136,6 +159,10 @@ export function AddVideoDialog({
       category,
       accent,
       transcriptRaw,
+      transcriptCues:
+        !transcriptEditedManually && autoFetchedCues && autoFetchedCues.length > 0
+          ? autoFetchedCues
+          : undefined,
     });
     setSaving(false);
 
@@ -350,17 +377,19 @@ export function AddVideoDialog({
             </div>
           </div>
 
-          {/* Optional Transcript paste */}
+          {/* Transcript (auto-fetched from YouTube captions when available, or paste manually) */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor="yt-transcript" className="flex items-center gap-1.5">
                 <FileText className="h-3.5 w-3.5 text-text-muted" aria-hidden="true" />
-                Transcript (optional — unlocks synced highlighting & accuracy scoring)
+                Transcript (auto-fetched from YouTube or paste manually)
               </Label>
               {parsedCueCount > 0 && (
                 <Badge variant="green" className="gap-1 text-[11px]">
                   <Check className="h-3 w-3" aria-hidden="true" />
-                  {parsedCueCount} {parsedCueCount === 1 ? "line" : "lines"}
+                  {!transcriptEditedManually && transcriptSource !== "none"
+                    ? `Auto-fetched · ${parsedCueCount} synced lines`
+                    : `${parsedCueCount} ${parsedCueCount === 1 ? "line" : "lines"}`}
                 </Badge>
               )}
             </div>
@@ -368,8 +397,11 @@ export function AddVideoDialog({
               id="yt-transcript"
               rows={4}
               value={transcriptRaw}
-              onChange={(e) => setTranscriptRaw(e.target.value)}
-              placeholder={`Paste YouTube transcript, SRT/VTT captions, [00:12] timestamped lines, or plain sentences…`}
+              onChange={(e) => {
+                setTranscriptRaw(e.target.value);
+                setTranscriptEditedManually(true);
+              }}
+              placeholder={`Captions load automatically on Fetch, or paste YouTube transcript, SRT/VTT, [00:12] lines, or plain sentences…`}
             />
           </div>
 

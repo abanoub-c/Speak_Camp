@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   calculatePcmDurationSeconds,
+  concatWavBuffers,
   ensureWavAudio,
+  extractWavPcm,
   inspectWavHeader,
   isWavBuffer,
   parsePcmSampleRate,
@@ -46,5 +48,16 @@ describe("wav audio helpers", () => {
 
   it("handles zero-length PCM safely", () => {
     expect(calculatePcmDurationSeconds(0)).toBe(0);
+  });
+
+  it("concatenates multiple 24kHz WAV chunks cleanly into a single canonical WAV", () => {
+    const chunkA = wrapPcmAsWav(Buffer.alloc(48000, 1), { sampleRate: 24000 }); // 1.0s
+    const chunkB = wrapPcmAsWav(Buffer.alloc(72000, 2), { sampleRate: 24000 }); // 1.5s
+    const merged = concatWavBuffers([chunkA, chunkB], { sampleRate: 24000 });
+
+    expect(isWavBuffer(merged.buffer)).toBe(true);
+    expect(merged.durationSeconds).toBe(2.5);
+    expect(merged.sampleRate).toBe(24000);
+    expect(extractWavPcm(merged.buffer).pcm.byteLength).toBe(120000);
   });
 });

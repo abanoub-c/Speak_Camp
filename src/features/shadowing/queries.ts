@@ -104,10 +104,25 @@ function parseTranscriptJson(raw: unknown): TranscriptCue[] {
       typeof (item as { end?: unknown }).end === "number" &&
       typeof (item as { text?: unknown }).text === "string"
     ) {
+      const rawWords = (item as { words?: unknown }).words;
+      const words = Array.isArray(rawWords)
+        ? rawWords
+            .filter(
+              (w): w is { w: string; start: number; end: number } =>
+                Boolean(w) &&
+                typeof w === "object" &&
+                typeof (w as { w?: unknown }).w === "string" &&
+                typeof (w as { start?: unknown }).start === "number" &&
+                typeof (w as { end?: unknown }).end === "number",
+            )
+            .map((w) => ({ w: w.w, start: w.start, end: w.end }))
+        : undefined;
+
       cues.push({
         start: (item as { start: number }).start,
         end: (item as { end: number }).end,
         text: (item as { text: string }).text,
+        ...(words && words.length > 0 ? { words } : {}),
       });
     }
   }

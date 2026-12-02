@@ -39,16 +39,28 @@ describe("shadowing Zod schemas", () => {
         topic: "Job interviews",
         cefrLevel: "B1",
         accent: "UK",
+        targetWpm: 125,
       }).success,
     ).toBe(true);
+
+    expect(
+      generateScriptSchema.safeParse({
+        topic: "Job interviews",
+        cefrLevel: "B1",
+        accent: "UK",
+        targetWpm: 40,
+      }).success,
+    ).toBe(false);
 
     expect(
       generateTtsSchema.safeParse({
         topic: "Job interviews",
         cefrLevel: "B1",
         accent: "UK",
-        voice: "Kore",
+        voice: "Sulafat",
         speed: 1.0,
+        targetWpm: 125,
+        ttsEngine: "gemini",
         script: "Good morning! Thanks so much for inviting me to interview today.",
       }).success,
     ).toBe(true);

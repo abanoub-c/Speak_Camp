@@ -1,7 +1,7 @@
 import type { CefrLevel, ShadowingAccent } from "@/types/domain";
 
 /**
- * Target ~1-minute script word budgets by CEFR level (`docs/03_ARCHITECTURE.md §5.2`).
+ * Target ~1-minute script word budgets (= default target WPM) by CEFR level (`docs/03_ARCHITECTURE.md §5.2`).
  */
 export const SHADOWING_CEFR_WORD_BUDGETS: Record<CefrLevel, number> = {
   A1: 90,
@@ -11,6 +11,17 @@ export const SHADOWING_CEFR_WORD_BUDGETS: Record<CefrLevel, number> = {
   C1: 150,
   C2: 160,
 };
+
+export const SHADOWING_WPM_MIN = 85;
+export const SHADOWING_WPM_MAX = 180;
+export const SHADOWING_WPM_STEP = 5;
+
+export const SHADOWING_WPM_PRESETS = [
+  { wpm: 100, label: "Slow", hint: "Clear learner pace" },
+  { wpm: 125, label: "Learner", hint: "Balanced B1 flow" },
+  { wpm: 145, label: "Natural", hint: "Everyday native speed" },
+  { wpm: 165, label: "Fluent", hint: "Brisk conversational" },
+] as const;
 
 /** Free AI 1-minute TTS generations per local day (`docs/01_PRD.md §3.6`). */
 export const AI_TTS_DAILY_FREE_QUOTA = 3;
@@ -33,18 +44,37 @@ export const SHADOWING_ACCENT_META: Record<
 export interface AiVoiceOption {
   id: string;
   label: string;
+  gender: "female" | "male";
   tone: string;
   description: string;
   previewText: string;
 }
 
 /**
- * Curated Gemini TTS prebuilt voices (`gemini-2.5-flash-preview-tts`).
+ * Curated natural English voices supported across both Gemini TTS (`gemini-2.5-flash-preview-tts`)
+ * and Deepgram Aura-2 24 kHz lossless WAV synthesis.
  */
 export const AI_VOICE_CATALOG: readonly AiVoiceOption[] = [
   {
+    id: "Sulafat",
+    label: "Sulafat",
+    gender: "female",
+    tone: "Warm & natural",
+    description: "Friendly, lifelike conversational voice with smooth, clear phrasing.",
+    previewText: "Hi, I'm Sulafat. Let's practice smooth, natural English together today.",
+  },
+  {
+    id: "Iapetus",
+    label: "Iapetus",
+    gender: "male",
+    tone: "Crisp & studio-clear",
+    description: "Clean, well-articulated male voice with relaxed, easy-to-follow cadence.",
+    previewText: "Hello, I'm Iapetus. Follow my clear rhythm and speak right along with me.",
+  },
+  {
     id: "Kore",
     label: "Kore",
+    gender: "female",
     tone: "Firm & clear",
     description: "Crisp articulation, great for presentations and business shadowing.",
     previewText: "Hi, I'm Kore. Ready to practice clear, confident English together?",
@@ -52,34 +82,55 @@ export const AI_VOICE_CATALOG: readonly AiVoiceOption[] = [
   {
     id: "Puck",
     label: "Puck",
+    gender: "male",
     tone: "Upbeat & conversational",
     description: "Natural everyday rhythm for casual dialogues and travel.",
     previewText: "Hey there, I'm Puck! Let's jump into natural everyday English.",
   },
   {
+    id: "Erinome",
+    label: "Erinome",
+    gender: "female",
+    tone: "Articulate & calm",
+    description: "Gentle, crystal-clear delivery ideal for pronunciation and storytelling.",
+    previewText: "Hello, I'm Erinome. Take a calm breath and shadow each phrase with me.",
+  },
+  {
+    id: "Rasalgethi",
+    label: "Rasalgethi",
+    gender: "male",
+    tone: "Deep & approachable",
+    description: "Warm, comfortable narrator tone with steady pacing and clarity.",
+    previewText: "Hey, I'm Rasalgethi. Let's build effortless flow one sentence at a time.",
+  },
+  {
     id: "Zephyr",
     label: "Zephyr",
+    gender: "female",
     tone: "Bright & smooth",
     description: "Warm, steady cadence that is easy to shadow sentence by sentence.",
     previewText: "Hello, I'm Zephyr. Relax your pace and shadow right along with me.",
   },
   {
-    id: "Aoede",
-    label: "Aoede",
-    tone: "Breezy & expressive",
-    description: "Expressive intonation ideal for storytelling and prosody drills.",
-    previewText: "Hi, I'm Aoede. Let's bring natural rhythm and warmth to your speaking today.",
-  },
-  {
     id: "Charon",
     label: "Charon",
+    gender: "male",
     tone: "Calm & informative",
     description: "Measured documentary-style delivery for news and technical topics.",
     previewText: "Hello, I'm Charon. Follow my steady, measured cadence as we practice.",
   },
   {
+    id: "Aoede",
+    label: "Aoede",
+    gender: "female",
+    tone: "Breezy & expressive",
+    description: "Expressive intonation ideal for storytelling and prosody drills.",
+    previewText: "Hi, I'm Aoede. Let's bring natural rhythm and warmth to your speaking today.",
+  },
+  {
     id: "Fenrir",
     label: "Fenrir",
+    gender: "male",
     tone: "Energetic & bold",
     description: "Dynamic emphasis for persuasive talks and confident delivery.",
     previewText: "Hey, I'm Fenrir! Let's build strong energy and smooth flow in your voice.",
