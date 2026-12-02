@@ -3,6 +3,7 @@ import {
   AI_VOICE_CATALOG,
   SHADOWING_ACCENT_META,
 } from "@/features/shadowing/constants";
+import { calibrateWavPaceToTargetWpm } from "@/lib/audio/pace";
 import { concatWavBuffers, ensureWavAudio } from "@/lib/audio/wav";
 import { countSpokenWords } from "@/lib/metrics/tokens";
 import type { ShadowingAccent, TtsEnginePreference } from "@/types/domain";
@@ -307,10 +308,19 @@ export async function synthesizeWithGeminiTts(
   const speedOption =
     AI_SPEED_OPTIONS.find((opt) => Math.abs(opt.value - speed) < 0.08) ?? AI_SPEED_OPTIONS[1]!;
 
-  const paceDirection =
-    typeof input.targetWpm === "number" && Number.isFinite(input.targetWpm)
-      ? `at a steady, natural pace of approximately ${input.targetWpm} words per minute so this ${wordCount}-word script takes roughly 60 seconds, with crisp articulation and gentle natural pauses at commas and sentence endings`
-      : speedOption.promptHint;
+  // Concrete vocal-acting direction works much better than raw WPM numbers alone for Gemini TTS
+  let paceDirection: string = speedOption.promptHint;
+  if (typeof input.targetWpm === "number" && Number.isFinite(input.targetWpm)) {
+    if (input.targetWpm <= 110) {
+      paceDirection = `VERY slowly, calmly, and deliberately — like a patient English teacher reading to an elementary (A1/A2) learner at roughly ${input.targetWpm} words per minute. Enunciate every word clearly and take a full, relaxed breath pause after every sentence so this ${wordCount}-word passage lasts about 60 seconds`;
+    } else if (input.targetWpm <= 132) {
+      paceDirection = `at a relaxed, unhurried, learner-friendly pace (about ${input.targetWpm} words per minute), noticeably calmer than fast native speech, with crisp articulation and a gentle pause after each sentence so this ${wordCount}-word script takes roughly 60 seconds`;
+    } else if (input.targetWpm <= 152) {
+      paceDirection = `at a natural, clear everyday conversational pace (about ${input.targetWpm} words per minute) with smooth rhythm and crisp pronunciation so this ${wordCount}-word script takes about 60 seconds`;
+    } else {
+      paceDirection = `at a fluent, confident, brisk native pace (about ${input.targetWpm} words per minute) with smooth connected speech`;
+    }
+  }
 
   const prompt = input.isPreview
     ? [
@@ -444,6 +454,30 @@ export async function synthesizeSpeechWithFallback(
         engine === "deepgram"
           ? await synthesizeWithDeepgramAura2(input)
           : await synthesizeWithGeminiTts(input);
+
+      // Post-synthesis pace calibration: guarantees the generated WAV genuinely matches
+      // the user's chosen WPM (~60s duration) across BOTH Gemini TTS and Deepgram Aura-2
+      // via natural inter-sentence pause expansion + pitch-preserving WSOLA stretching.
+      if (
+        !input.isPreview &&
+        res.mimeType === "audio/wav" &&
+        typeof input.targetWpm === "number" &&
+        Number.isFinite(input.targetWpm) &&
+        input.targetWpm > 0
+      ) {
+        const wordCount = countSpokenWords(input.text);
+        const calibrated = calibrateWavPaceToTargetWpm(res.buffer, {
+          wordCount,
+          targetWpm: input.targetWpm,
+        });
+        return {
+          ...res,
+          buffer: calibrated.buffer,
+          estimatedDurationSec: calibrated.durationSeconds,
+          fallbackUsed: i > 0,
+        };
+      }
+
       return { ...res, fallbackUsed: i > 0 };
     } catch (err) {
       lastError = err;

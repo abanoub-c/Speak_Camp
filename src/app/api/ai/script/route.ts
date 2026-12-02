@@ -165,9 +165,9 @@ export async function POST(request: Request) {
     let wordCount = countSpokenWords(validated.script);
     let provider = firstAttempt.result.provider;
 
-    // If word count drifts beyond ±10% of targetWpm, run one fast length-calibration pass
-    const minAcceptable = Math.round(targetWpm * 0.9);
-    const maxAcceptable = Math.round(targetWpm * 1.12);
+    // If word count drifts outside [94%, 110%] of targetWpm, run one fast length-calibration pass
+    const minAcceptable = Math.round(targetWpm * 0.94);
+    const maxAcceptable = Math.round(targetWpm * 1.1);
     if (wordCount < minAcceptable || wordCount > maxAcceptable) {
       const adjustPrompt = buildShadowingScriptAdjustmentPrompt({
         title: validated.title,
