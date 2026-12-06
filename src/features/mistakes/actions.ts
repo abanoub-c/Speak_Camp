@@ -150,8 +150,9 @@ export async function generateMistakeDrillPackAction(
       return { success: false, error: updateErr.message };
     }
 
-    revalidatePath("/fix-mistakes");
-    revalidatePath(`/fix-mistakes/${mistake.id}`);
+    revalidatePath("/learn");
+    revalidatePath("/learn/patterns");
+    revalidatePath(`/learn/patterns/${mistake.id}`);
 
     return {
       success: true,
@@ -279,8 +280,9 @@ export async function addMistakeTargetAction(
     });
   }
 
-  revalidatePath("/fix-mistakes");
-  revalidatePath(`/fix-mistakes/${mistakeId}`);
+  revalidatePath("/learn");
+  revalidatePath("/learn/patterns");
+  revalidatePath(`/learn/patterns/${mistakeId}`);
   revalidatePath("/today");
 
   return { success: true, data: { mistakeId, created } };
@@ -306,7 +308,8 @@ export async function syncPastSessionsMistakesAction(): Promise<
 
   try {
     const result = await syncMistakesFromPastRecordings(supabase, user.id);
-    revalidatePath("/fix-mistakes");
+    revalidatePath("/learn");
+  revalidatePath("/learn/patterns");
     revalidatePath("/today");
     return { success: true, data: result };
   } catch (err) {
@@ -362,7 +365,8 @@ export async function deleteMistakeAction(mistakeId: string): Promise<MistakeAct
     return { success: false, error: error.message };
   }
 
-  revalidatePath("/fix-mistakes");
+  revalidatePath("/learn");
+  revalidatePath("/learn/patterns");
   revalidatePath("/today");
   return { success: true };
 }

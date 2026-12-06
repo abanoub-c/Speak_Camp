@@ -1,6 +1,6 @@
 import * as React from "react";
 import Link from "next/link";
-import { ArrowUpRight, GraduationCap, Headphones, Mic, Repeat, Wrench } from "lucide-react";
+import { ArrowUpRight, GraduationCap, Headphones, Lightbulb, Mic, Repeat } from "lucide-react";
 
 const QUICK_START_ITEMS = [
   {
@@ -25,10 +25,10 @@ const QUICK_START_ITEMS = [
     token: "var(--m-wpm)",
   },
   {
-    href: "/fix-mistakes",
-    title: "Fix mistakes",
-    subtitle: "Pick one recurring problem and drill it",
-    icon: Wrench,
+    href: "/learn",
+    title: "Daily Lesson",
+    subtitle: "One focused 6-minute skill each day",
+    icon: Lightbulb,
     token: "var(--m-grammar)",
   },
   {
@@ -41,17 +41,16 @@ const QUICK_START_ITEMS = [
 ] as const;
 
 export interface QuickStartGridProps {
-  mistakeSummary?: {
-    activeCount: number;
-    topMistake: { id: string; title: string } | null;
-  };
+  lessonTitle?: string | null;
+  learnedCount?: number;
 }
 
-export function QuickStartGrid({ mistakeSummary }: QuickStartGridProps = {}) {
-  const fixSubtitle =
-    mistakeSummary && mistakeSummary.activeCount > 0 && mistakeSummary.topMistake
-      ? `${mistakeSummary.activeCount} active · Top: ${mistakeSummary.topMistake.title}`
-      : "Pick one recurring problem and drill it";
+export function QuickStartGrid({ lessonTitle, learnedCount = 0 }: QuickStartGridProps = {}) {
+  const learnSubtitle = lessonTitle
+    ? `Today: ${lessonTitle}`
+    : learnedCount > 0
+      ? `${learnedCount} skill${learnedCount === 1 ? "" : "s"} learned · 1 focused lesson/day`
+      : "One focused 6-minute skill each day";
 
   return (
     <section aria-label="Quick start free practice" className="space-y-3">
@@ -62,7 +61,7 @@ export function QuickStartGrid({ mistakeSummary }: QuickStartGridProps = {}) {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {QUICK_START_ITEMS.map((item) => {
           const Icon = item.icon;
-          const subtitle = item.href === "/fix-mistakes" ? fixSubtitle : item.subtitle;
+          const subtitle = item.href === "/learn" ? learnSubtitle : item.subtitle;
           return (
             <Link
               key={item.href}

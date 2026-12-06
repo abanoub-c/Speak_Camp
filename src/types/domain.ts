@@ -333,6 +333,7 @@ export const SESSION_EXERCISE_TYPES = [
   "repeat_talk",
   "free_talk",
   "read_aloud",
+  "lesson",
 ] as const;
 export type SessionExerciseType = (typeof SESSION_EXERCISE_TYPES)[number];
 
@@ -438,10 +439,36 @@ export interface AiFeedbackSummary {
   tip: string;
 }
 
+export const PRONUNCIATION_SOUND_CATEGORIES = [
+  "th",
+  "v_b",
+  "r_l",
+  "p_b",
+  "short_long_vowel",
+  "word_stress",
+  "final_consonant",
+  "consonant_cluster",
+  "other",
+] as const;
+export type PronunciationSoundCategory = (typeof PRONUNCIATION_SOUND_CATEGORIES)[number];
+
 export interface MispronouncedWord {
   word: string;
   accuracy: number;
   issue?: string;
+  sound?: PronunciationSoundCategory;
+}
+
+export interface FocusCheckExample {
+  text: string;
+  correct: boolean;
+  correction?: string;
+}
+
+export interface AiFocusCheckItem {
+  targetKey: string;
+  correctUses: Array<{ text: string }>;
+  errors: Array<{ original: string; correction: string }>;
 }
 
 export interface PronunciationResult {
@@ -467,6 +494,7 @@ export interface AiAnalysisPayload {
   contentIdeas: string[];
   mistakes: ExtractedMistake[];
   feedback: AiFeedbackSummary;
+  focusCheck?: AiFocusCheckItem[];
 }
 
 export interface ShadowingEvaluationSummary {
@@ -662,6 +690,8 @@ export const POINTS_LEDGER_REASONS = [
   "camp_complete",
   "mistake_mastered",
   "level_test_complete",
+  "lesson_complete",
+  "lesson_learned",
   "purchase",
   "double_points_bonus",
   "adjustment",
@@ -797,6 +827,9 @@ export interface MistakeRecord {
   examples: MistakeExampleItem[];
   drill_pack: MistakeDrillPack | null;
   occurrences: number;
+  impact: 1 | 2 | 3;
+  archived_at: string | null;
+  pinned_next: boolean;
   last_seen_at: string;
   status: MistakeStatus;
   consecutive_drill_passes: number;
@@ -1031,4 +1064,143 @@ export interface LevelTestRecord {
   completed_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+// ============================================================================
+// Phase 12 — Daily Lessons, Spaced Reviews & Focus Checks
+// ============================================================================
+
+export const LESSON_SOURCES = ["fix", "growth"] as const;
+export type LessonSource = (typeof LESSON_SOURCES)[number];
+
+export const LESSON_KINDS = ["grammar_rule", "chunk", "pronunciation", "fluency"] as const;
+export type LessonKind = (typeof LESSON_KINDS)[number];
+
+export const LESSON_STATUSES = ["ready", "in_progress", "completed", "skipped"] as const;
+export type LessonStatus = (typeof LESSON_STATUSES)[number];
+
+export const LESSON_REVIEW_STATUSES = ["learning", "learned", "relapsed"] as const;
+export type LessonReviewStatus = (typeof LESSON_REVIEW_STATUSES)[number];
+
+export const LESSON_ATTEMPT_STEPS = ["try", "practice", "review", "use"] as const;
+export type LessonAttemptStep = (typeof LESSON_ATTEMPT_STEPS)[number];
+
+export type PatternImpact = 1 | 2 | 3;
+
+export interface LessonNoticeContent {
+  yourSentence: string;
+  recordingId?: string | null;
+  startSec?: number | null;
+  correction: string;
+  contextNote?: string;
+}
+
+export interface LessonTryContent {
+  instruction: string;
+  hint: string;
+}
+
+export interface LessonLearnContent {
+  rule: string;
+  chunk?: string | null;
+  examples: MistakeExampleItem[];
+}
+
+export interface LessonUseContent {
+  prompt: string;
+  targetSeconds: number;
+  modelIdea: string;
+}
+
+export interface LessonFocusContent {
+  label: string;
+  targetForms: string[];
+  avoidForms: string[];
+}
+
+export interface LessonContent {
+  notice: LessonNoticeContent;
+  tryIt: LessonTryContent;
+  learn: LessonLearnContent;
+  practice: DrillItem[];
+  useIt: LessonUseContent;
+  focus: LessonFocusContent;
+  /** Optional explanation of why this lesson was picked today (e.g. "Seen 6× in 3 sessions"). */
+  reasonSummary?: string;
+}
+
+export interface LessonRecord {
+  id: string;
+  user_id: string;
+  local_date: string;
+  source: LessonSource;
+  mistake_id: string | null;
+  growth_key: string | null;
+  target_key: string;
+  kind: LessonKind;
+  title: string;
+  content: LessonContent;
+  provider: string;
+  status: LessonStatus;
+  carried_from_date: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  duration_seconds: number;
+  score: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LessonReviewRecord {
+  id: string;
+  user_id: string;
+  lesson_id: string;
+  mistake_id: string | null;
+  target_key: string;
+  title: string;
+  kind: LessonKind;
+  step: number;
+  due_date: string;
+  last_reviewed_at: string | null;
+  lapses: number;
+  status: LessonReviewStatus;
+  good_use_dates: string[];
+  relapse_count: number;
+  learned_at: string | null;
+  before_recording_id: string | null;
+  after_recording_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LessonAttemptRecord {
+  id: string;
+  lesson_id: string;
+  user_id: string;
+  review_id: string | null;
+  step: LessonAttemptStep;
+  item_id: string;
+  item_prompt: string;
+  audio_path: string | null;
+  transcript: string;
+  passed: boolean;
+  score: number | null;
+  feedback: string;
+  improved_sentence: string;
+  created_at: string;
+  signed_audio_url?: string | null;
+}
+
+export interface LessonFocusCheckRecord {
+  id: string;
+  user_id: string;
+  lesson_id: string;
+  recording_id: string;
+  session_id: string;
+  target_key: string;
+  local_date: string;
+  correct_uses: number;
+  errors: number;
+  examples: FocusCheckExample[];
+  created_at: string;
 }

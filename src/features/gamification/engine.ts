@@ -763,6 +763,146 @@ export async function awardMistakeMasteredPoints(
 }
 
 /**
+ * Awards +10 points (doubled if Double Points 24h is active) idempotently when a learner
+ * completes their Daily Lesson (Phase 12).
+ */
+export async function awardLessonCompletePoints(
+  userId: string,
+  lessonId: string,
+  lessonTitle: string,
+): Promise<GamificationRewardSummary | null> {
+  let admin: ReturnType<typeof createAdminClient>;
+  try {
+    admin = createAdminClient();
+  } catch {
+    return null;
+  }
+
+  const { data: awardData, error } = await admin.rpc("award_points", {
+    p_user_id: userId,
+    p_amount: POINTS_RULES.LESSON_COMPLETE,
+    p_reason: "lesson_complete",
+    p_ref_id: lessonId,
+    p_idempotency_key: `lesson-complete:${lessonId}`,
+    p_apply_double_points: true,
+  });
+
+  if (error || !Array.isArray(awardData) || awardData.length === 0) {
+    return null;
+  }
+
+  const row = awardData[0] as unknown as AwardRpcRow;
+  const awarded = row.duplicate_skipped ? 0 : row.awarded_amount;
+
+  const { data: stats } = await admin
+    .from("user_stats")
+    .select("current_streak, longest_streak, total_practice_days")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  return {
+    totalPointsAwarded: awarded,
+    breakdown:
+      awarded > 0
+        ? [
+            {
+              reason: "lesson_complete",
+              label: `Daily Lesson: ${lessonTitle}`,
+              amount: awarded,
+              doubled: row.double_points_applied,
+            },
+          ]
+        : [],
+    newBalance: row.new_balance,
+    newLifetimePoints: row.new_lifetime_points,
+    previousLevel: row.previous_level,
+    newLevel: row.new_level,
+    newLevelTitle: getLevelTitle(row.new_level),
+    leveledUp: row.leveled_up,
+    doublePointsActive: row.double_points_applied,
+    streak: {
+      currentStreak: stats?.current_streak ?? 0,
+      longestStreak: stats?.longest_streak ?? 0,
+      totalPracticeDays: stats?.total_practice_days ?? 0,
+      streakIncremented: false,
+      freezesConsumed: 0,
+      milestoneReached: null,
+      qualifiedToday: false,
+    },
+  };
+}
+
+/**
+ * Awards +30 points (doubled if Double Points 24h is active) idempotently when a lesson target
+ * graduates to "Learned" after 3 distinct days of clean use in free speech (Phase 12).
+ */
+export async function awardLessonLearnedPoints(
+  userId: string,
+  reviewId: string,
+  lessonTitle: string,
+): Promise<GamificationRewardSummary | null> {
+  let admin: ReturnType<typeof createAdminClient>;
+  try {
+    admin = createAdminClient();
+  } catch {
+    return null;
+  }
+
+  const { data: awardData, error } = await admin.rpc("award_points", {
+    p_user_id: userId,
+    p_amount: POINTS_RULES.LESSON_LEARNED,
+    p_reason: "lesson_learned",
+    p_ref_id: reviewId,
+    p_idempotency_key: `lesson-learned:${reviewId}`,
+    p_apply_double_points: true,
+  });
+
+  if (error || !Array.isArray(awardData) || awardData.length === 0) {
+    return null;
+  }
+
+  const row = awardData[0] as unknown as AwardRpcRow;
+  const awarded = row.duplicate_skipped ? 0 : row.awarded_amount;
+
+  const { data: stats } = await admin
+    .from("user_stats")
+    .select("current_streak, longest_streak, total_practice_days")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  return {
+    totalPointsAwarded: awarded,
+    breakdown:
+      awarded > 0
+        ? [
+            {
+              reason: "lesson_learned",
+              label: `Learned: ${lessonTitle}`,
+              amount: awarded,
+              doubled: row.double_points_applied,
+            },
+          ]
+        : [],
+    newBalance: row.new_balance,
+    newLifetimePoints: row.new_lifetime_points,
+    previousLevel: row.previous_level,
+    newLevel: row.new_level,
+    newLevelTitle: getLevelTitle(row.new_level),
+    leveledUp: row.leveled_up,
+    doublePointsActive: row.double_points_applied,
+    streak: {
+      currentStreak: stats?.current_streak ?? 0,
+      longestStreak: stats?.longest_streak ?? 0,
+      totalPracticeDays: stats?.total_practice_days ?? 0,
+      streakIncremented: false,
+      freezesConsumed: 0,
+      milestoneReached: null,
+      qualifiedToday: false,
+    },
+  };
+}
+
+/**
  * Atomically consumes 1 Shop AI credit (e.g. `ai-voice-credits-5`) when the daily free quota is exhausted.
  */
 export async function consumeShopAiCredit(

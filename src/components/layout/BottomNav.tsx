@@ -10,7 +10,7 @@ import {
   Tent,
   MoreHorizontal,
   Repeat,
-  Wrench,
+  Lightbulb,
   GraduationCap,
   History,
   Store,
@@ -42,7 +42,7 @@ export function BottomNav() {
   const practiceActive =
     isNavActive(pathname, "/shadowing") ||
     isNavActive(pathname, "/repeat-talk") ||
-    isNavActive(pathname, "/fix-mistakes") ||
+    isNavActive(pathname, "/learn") ||
     isNavActive(pathname, "/level-test");
 
   const moreActive =
@@ -112,14 +112,14 @@ export function BottomNav() {
               </div>
             </Link>
             <Link
-              href="/fix-mistakes"
+              href="/learn"
               onClick={() => setPracticeOpen(false)}
               className="flex items-center gap-3 rounded-[var(--radius-md)] border border-border bg-surface-2 p-3.5 text-text"
             >
-              <Wrench className="h-5 w-5 text-m-grammar" strokeWidth={1.75} aria-hidden="true" />
+              <Lightbulb className="h-5 w-5 text-m-grammar" strokeWidth={1.75} aria-hidden="true" />
               <div>
-                <div className="text-[14px] font-semibold">Fix Mistakes</div>
-                <div className="text-[12px] text-text-muted">Drill your recurring speaking errors</div>
+                <div className="text-[14px] font-semibold">Daily Lesson</div>
+                <div className="text-[12px] text-text-muted">One focused 6-minute skill each day</div>
               </div>
             </Link>
             <Link

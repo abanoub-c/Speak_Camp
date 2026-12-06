@@ -42,6 +42,8 @@ function parseDrillPack(raw: unknown): MistakeDrillPack | null {
 }
 
 export function mapMistakeRow(row: MistakeRow): MistakeRecord {
+  const rawImpact = Number(row.impact);
+  const impact: 1 | 2 | 3 = rawImpact === 1 || rawImpact === 3 ? rawImpact : 2;
   return {
     id: row.id,
     user_id: row.user_id,
@@ -52,6 +54,9 @@ export function mapMistakeRow(row: MistakeRow): MistakeRecord {
     examples: parseExamples(row.examples),
     drill_pack: parseDrillPack(row.drill_pack),
     occurrences: row.occurrences,
+    impact,
+    archived_at: row.archived_at ?? null,
+    pinned_next: Boolean(row.pinned_next),
     last_seen_at: row.last_seen_at,
     status: row.status as MistakeStatus,
     consecutive_drill_passes: row.consecutive_drill_passes,

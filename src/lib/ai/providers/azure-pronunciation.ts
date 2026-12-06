@@ -1,9 +1,15 @@
 import { z } from "zod";
+import { mapAzurePhonemeToSound } from "@/features/lessons/lib/impact";
 import {
   prepareAudioChunksForAzureSpeech,
   type PreparedAzureAudioChunk,
 } from "@/lib/audio/ogg-opus";
-import type { MispronouncedWord, PronunciationResult, WordTiming } from "@/types/domain";
+import type {
+  MispronouncedWord,
+  PronunciationResult,
+  PronunciationSoundCategory,
+  WordTiming,
+} from "@/types/domain";
 import type { PronunciationAssessmentInput, PronunciationProvider } from "./pronunciation";
 
 const AZURE_TIMEOUT_MS = 25_000;
@@ -192,6 +198,7 @@ export function parseAzurePronunciationResponse(
     seenWords.add(dedupeKey);
 
     let issue: string;
+    let sound: PronunciationSoundCategory | undefined;
     if (errorType === "Omission") {
       issue = "Skipped reference word during shadowing";
     } else if (errorType === "Insertion") {
@@ -206,16 +213,19 @@ export function parseAzurePronunciationResponse(
         .filter((p) => p.symbol.length > 0 && Number.isFinite(p.score))
         .sort((a, b) => a.score - b.score)[0];
 
-      issue =
-        weakestPhoneme && weakestPhoneme.score < 70
-          ? `Weak sound /${weakestPhoneme.symbol}/ (${Math.round(weakestPhoneme.score)}% accuracy)`
-          : `Phoneme accuracy ${wordAccuracy}%`;
+      if (weakestPhoneme && weakestPhoneme.score < 70) {
+        issue = `Weak sound /${weakestPhoneme.symbol}/ (${Math.round(weakestPhoneme.score)}% accuracy)`;
+        sound = mapAzurePhonemeToSound(weakestPhoneme.symbol, cleanWord);
+      } else {
+        issue = `Phoneme accuracy ${wordAccuracy}%`;
+      }
     }
 
     mispronouncedWords.push({
       word: cleanWord,
       accuracy: errorType === "Omission" ? 0 : wordAccuracy,
       issue,
+      ...(sound ? { sound } : {}),
     });
 
     if (mispronouncedWords.length >= MAX_MISPRONOUNCED_WORDS) {

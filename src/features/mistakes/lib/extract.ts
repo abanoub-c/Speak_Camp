@@ -1,5 +1,11 @@
+import { classifyPronunciationIssue, getPatternImpact } from "@/features/lessons/lib/impact";
 import { calculateFillerMetrics, countSpokenWords } from "@/lib/metrics";
-import { DEFAULT_FILLER_WORDS, type MistakeType, type StoredRecordingAnalysis } from "@/types/domain";
+import {
+  DEFAULT_FILLER_WORDS,
+  type MistakeType,
+  type PatternImpact,
+  type StoredRecordingAnalysis,
+} from "@/types/domain";
 
 export interface ExtractedMistakeCandidate {
   type: MistakeType;
@@ -16,6 +22,7 @@ export interface GroupedRecordingMistake {
   key: string;
   title: string;
   explanation: string;
+  impact: PatternImpact;
   occurrences: Array<{
     original: string;
     correction: string;
@@ -178,12 +185,31 @@ export function normalizeMistakeIdentity(
   }
 
   if (type === "pronunciation") {
-    const cleanWord = slugifyPart(strippedRaw || rawTitle || "clarity");
-    const slug = cleanWord || "clarity";
-    const title = rawTitle?.trim() || `Pronouncing '${slug.replace(/_/g, " ")}'`;
+    if (/^(sound_th|th_sound|th)$/i.test(strippedRaw)) {
+      const classified = classifyPronunciationIssue("", "", "th");
+      return { key: classified.key, title: classified.title };
+    }
+    if (/^(sound_v_b|v_b)$/i.test(strippedRaw)) {
+      const classified = classifyPronunciationIssue("", "", "v_b");
+      return { key: classified.key, title: classified.title };
+    }
+    if (/^(sound_r_l|r_l)$/i.test(strippedRaw)) {
+      const classified = classifyPronunciationIssue("", "", "r_l");
+      return { key: classified.key, title: classified.title };
+    }
+    if (/^(sound_p_b|p_b)$/i.test(strippedRaw)) {
+      const classified = classifyPronunciationIssue("", "", "p_b");
+      return { key: classified.key, title: classified.title };
+    }
+    if (/^(short_long_vowel|word_stress|final_consonant|consonant_cluster|word_clarity)$/i.test(strippedRaw)) {
+      const sound = strippedRaw === "word_clarity" ? "other" : (strippedRaw as "short_long_vowel" | "word_stress" | "final_consonant" | "consonant_cluster");
+      const classified = classifyPronunciationIssue("", "", sound);
+      return { key: classified.key, title: classified.title };
+    }
+    const classified = classifyPronunciationIssue(strippedRaw || "", rawTitle || probe);
     return {
-      key: `pronunciation:${slug}`,
-      title: title.slice(0, 140),
+      key: classified.key,
+      title: classified.title,
     };
   }
 
@@ -262,22 +288,18 @@ export function extractMistakesFromRecording(
     });
   }
 
-  // 3. Mispronounced words with accuracy < 60 (docs/04_METRICS.md §2 #6)
+  // 3. Mispronounced words with accuracy < 60 grouped by sound/stress pattern (Phase 12)
   for (const p of analysis.pronunciation?.mispronouncedWords ?? []) {
     if (p.accuracy >= 60) continue;
     const cleanWord = p.word.trim().toLowerCase().replace(/[^a-z'-]/g, "");
     if (cleanWord.length < 2) continue;
     const issueNote = p.issue?.trim() || `Clarity score ${Math.round(p.accuracy)}/100`;
-    const identity = normalizeMistakeIdentity(
-      "pronunciation",
-      cleanWord,
-      `Pronouncing '${cleanWord}'`,
-    );
+    const classified = classifyPronunciationIssue(cleanWord, issueNote, p.sound);
     candidates.push({
       type: "pronunciation",
-      key: identity.key,
-      title: identity.title,
-      explanation: issueNote,
+      key: classified.key,
+      title: classified.title,
+      explanation: classified.defaultExplanation,
       original: p.word.trim(),
       correction: `${p.word.trim()} (${issueNote})`,
       context: findContextSnippet(transcript, p.word),
@@ -385,6 +407,14 @@ export function extractMistakesFromRecording(
   // Group and deduplicate within this recording by canonical key
   const grouped = new Map<string, GroupedRecordingMistake>();
 
+  const normalizeOriginalForDedupe = (text: string) =>
+    text
+      .toLowerCase()
+      .replace(/['’`]/g, "")
+      .replace(/[^a-z0-9\s]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
   for (const cand of candidates) {
     let bucket = grouped.get(cand.key);
     if (!bucket) {
@@ -393,6 +423,7 @@ export function extractMistakesFromRecording(
         key: cand.key,
         title: cand.title,
         explanation: cand.explanation,
+        impact: getPatternImpact(cand.key),
         occurrences: [],
       };
       grouped.set(cand.key, bucket);
@@ -400,14 +431,11 @@ export function extractMistakesFromRecording(
       bucket.explanation = cand.explanation;
     }
 
-    const normOriginal = cand.original.toLowerCase();
-    const normCorrection = cand.correction.toLowerCase();
+    const normOriginal = normalizeOriginalForDedupe(cand.original);
     const isDuplicateOccurrence =
-      bucket.occurrences.length > 0 &&
+      normOriginal.length > 0 &&
       bucket.occurrences.some(
-        (occ) =>
-          occ.original.toLowerCase() === normOriginal &&
-          occ.correction.toLowerCase() === normCorrection,
+        (occ) => normalizeOriginalForDedupe(occ.original) === normOriginal,
       );
 
     if (!isDuplicateOccurrence) {

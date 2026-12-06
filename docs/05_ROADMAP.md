@@ -115,3 +115,16 @@
 - [x] Camp completion summary (before/after comparison)
 - [x] Accessibility audit, Lighthouse ≥ 90, e2e smoke tests for main flows
 - [x] Deploy to Vercel; README deploy section
+
+## Phase 12 — Daily Lesson (replaces Fix Your Mistakes)
+- [x] Migration `0013_daily_lessons.sql` (`lessons`, `lesson_reviews`, `lesson_attempts`, `lesson_focus_checks`, `session_id` backfill, impact/archive/pin columns, `lesson` session & points reasons) + types
+- [x] Data cleanup: deduplicate grammar occurrences, group pronunciation by sound/stress pattern, add AI/Azure `sound` classification, and intelligibility `impact.ts` (+ unit tests)
+- [x] Pure Daily Lesson engine: `patterns.ts`, `growth.ts` + 20+ item `growth-catalog.ts`, `selection.ts` (70/30 cadence, cooldown, pin), `srs.ts` (1/3/7/14/30d), `graduation.ts` (3 clean free-speech days), `carry-over.ts` (+ unit tests)
+- [x] AI Daily Lesson generator (Gemini/Groq failover + offline catalog fallback) + `ensureTodayLessonAction`, `skipTodayLessonAction`, `completeLessonAction`, `pinPatternAsNextAction`, `rebuildPatternsAction`
+- [x] Shared `spoken-attempt.ts` pipeline + `POST /api/lessons/[lessonId]/attempt` (+ refactor `/api/mistakes/[mistakeId]/evaluate-drill`)
+- [x] Full-focus 5-step Lesson Runner UI (`/learn/lesson/[lessonId]`): Notice → Try → Learn → Practice + interleaved due reviews → 60s Use it → Done (+10 pts)
+- [x] `/learn` hub (Today's lesson, due reviews, My Learned list with before/after audio, Coming up next), `/learn/patterns`, Extra practice page, permanent redirects from `/fix-mistakes`, and nav rename to Daily Lesson
+- [x] `TodayLessonCard` on Today (lazy generation, no charts) + QuickStartGrid update
+- [x] Focus checks inside Repeat Talk / Free Talk analysis pipeline + `lesson_focus_checks` + 3-day graduation (+30 pts) + `<TodayFocusResult>` in Session Results + retire legacy drill mastery
+- [x] Docs (PRD, Design System, Architecture, Metrics, Roadmap, Changelog) + Playwright smoke updates
+- **Demo:** open Today → start Today's Lesson → complete 5 steps → do a Repeat Talk session → see "Today's focus check" at the top of results → prove skill across 3 days to graduate into My Learned list.

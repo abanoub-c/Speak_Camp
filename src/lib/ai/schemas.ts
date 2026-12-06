@@ -1,6 +1,6 @@
 import { Type, type Schema } from "@google/genai";
 import { z } from "zod";
-import { CEFR_LEVELS } from "@/types/domain";
+import { CEFR_LEVELS, PRONUNCIATION_SOUND_CATEGORIES } from "@/types/domain";
 
 export const SENTENCE_TYPES = [
   "simple",
@@ -229,7 +229,45 @@ export const aiAnalysisSchema = z.object({
     })
     .catch({ strengths: [], improvements: [], tip: "" })
     .default({ strengths: [], improvements: [], tip: "" }),
+  focusCheck: z
+    .preprocess(
+      (raw) => (Array.isArray(raw) ? raw : undefined),
+      z
+        .array(
+          z.object({
+            targetKey: safeString(""),
+            correctUses: z
+              .preprocess(
+                (raw) => (Array.isArray(raw) ? raw : []),
+                z.array(z.object({ text: safeString("") })),
+              )
+              .transform((arr) => arr.filter((u) => u.text.length > 0))
+              .default([]),
+            errors: z
+              .preprocess(
+                (raw) => (Array.isArray(raw) ? raw : []),
+                z.array(
+                  z.object({
+                    original: safeString(""),
+                    correction: safeString(""),
+                  }),
+                ),
+              )
+              .transform((arr) => arr.filter((e) => e.original.length > 0))
+              .default([]),
+          }),
+        )
+        .transform((arr) => arr.filter((item) => item.targetKey.length > 0))
+        .optional(),
+    )
+    .optional(),
 });
+
+const safePronunciationSound = z.preprocess((v) => {
+  const s = extractStringFromUnknown(v).toLowerCase().replace(/[\s-]+/g, "_");
+  if (!s) return undefined;
+  return (PRONUNCIATION_SOUND_CATEGORIES as readonly string[]).includes(s) ? s : "other";
+}, z.enum(PRONUNCIATION_SOUND_CATEGORIES).optional());
 
 export const pronunciationEstimateSchema = z.object({
   pronScore: z.coerce
@@ -257,6 +295,7 @@ export const pronunciationEstimateSchema = z.object({
           .catch(50)
           .transform((v) => clamp(Math.round(v), 0, 100)),
         issue: z.string().trim().optional(),
+        sound: safePronunciationSound,
       }),
     )
     .default([]),
@@ -372,6 +411,35 @@ export const GEMINI_ANALYSIS_RESPONSE_SCHEMA: Schema = {
       },
       required: ["strengths", "improvements", "tip"],
     },
+    focusCheck: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          targetKey: { type: Type.STRING },
+          correctUses: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: { text: { type: Type.STRING } },
+              required: ["text"],
+            },
+          },
+          errors: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                original: { type: Type.STRING },
+                correction: { type: Type.STRING },
+              },
+              required: ["original", "correction"],
+            },
+          },
+        },
+        required: ["targetKey", "correctUses", "errors"],
+      },
+    },
   },
   required: [
     "sentences",
@@ -402,6 +470,10 @@ export const GEMINI_PRONUNCIATION_RESPONSE_SCHEMA: Schema = {
           word: { type: Type.STRING },
           accuracy: { type: Type.NUMBER },
           issue: { type: Type.STRING },
+          sound: {
+            type: Type.STRING,
+            enum: [...PRONUNCIATION_SOUND_CATEGORIES],
+          },
         },
         required: ["word", "accuracy"],
       },

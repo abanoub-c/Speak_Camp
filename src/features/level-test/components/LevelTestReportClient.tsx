@@ -359,9 +359,9 @@ export function LevelTestReportClient({ data }: LevelTestReportClientProps) {
                   </Link>
                 </Button>
                 <Button size="sm" variant="secondary" asChild>
-                  <Link href="/fix-mistakes">
+                  <Link href="/learn">
                     <Wrench className="h-4 w-4" aria-hidden="true" />
-                    Fix Detected Mistakes
+                    Start Daily Lesson
                   </Link>
                 </Button>
                 <Button size="sm" variant="ghost" asChild>

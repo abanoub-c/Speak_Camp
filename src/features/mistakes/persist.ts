@@ -16,6 +16,7 @@ import { applySessionOutcomeToMastery } from "./lib/mastery";
 
 export interface RecordMistakesInput {
   recordingId: string;
+  sessionId?: string | null;
   userId: string;
   transcript: string;
   durationSeconds: number;
@@ -80,6 +81,7 @@ export async function recordMistakesForRecording(
       supabase,
       input.userId,
       input.recordingId,
+      input.sessionId ?? null,
       item,
       seenAt,
       presetByKey.get(item.key),
@@ -113,13 +115,16 @@ async function upsertGroupedMistake(
   supabase: SupabaseClient<Database>,
   userId: string,
   recordingId: string,
+  sessionId: string | null,
   item: GroupedRecordingMistake,
   seenAt: string,
   preset?: (typeof STARTER_MISTAKE_PRESETS)[number],
 ): Promise<string | null> {
   const { data: existing } = await supabase
     .from("mistakes")
-    .select("id, explanation, examples, last_seen_at, status, consecutive_drill_passes, clean_sessions_since_practice, mastered_at")
+    .select(
+      "id, explanation, examples, last_seen_at, status, impact, archived_at, consecutive_drill_passes, clean_sessions_since_practice, mastered_at",
+    )
     .eq("user_id", userId)
     .eq("key", item.key)
     .maybeSingle();
@@ -133,6 +138,13 @@ async function upsertGroupedMistake(
 
     if (isNewerSighting) {
       patch.last_seen_at = seenAt;
+    }
+    if (existing.impact !== item.impact) {
+      patch.impact = item.impact;
+    }
+    if (existing.archived_at && isNewerSighting) {
+      // Un-archive if pattern recurs in a fresh recording
+      patch.archived_at = null;
     }
     if (!existing.explanation && (item.explanation || preset?.explanation)) {
       patch.explanation = item.explanation || preset?.explanation || "";
@@ -163,6 +175,7 @@ async function upsertGroupedMistake(
         explanation: item.explanation || preset?.explanation || "",
         examples: (preset?.examples ?? []) as unknown as Json,
         occurrences: Math.max(1, item.occurrences.length),
+        impact: item.impact,
         last_seen_at: seenAt,
         status: "open",
       })
@@ -180,6 +193,7 @@ async function upsertGroupedMistake(
       mistake_id: mistakeId,
       user_id: userId,
       recording_id: recordingId,
+      session_id: sessionId,
       original: occ.original.slice(0, 1000),
       correction: occ.correction.slice(0, 1000),
       context: occ.context.slice(0, 1000),
@@ -298,7 +312,7 @@ export async function syncMistakesFromPastRecordings(
       .maybeSingle(),
     supabase
       .from("recordings")
-      .select("id, transcript, duration_seconds, pauses, analysis, created_at")
+      .select("id, session_id, transcript, duration_seconds, pauses, analysis, created_at")
       .eq("user_id", userId)
       .eq("status", "done")
       .not("analysis", "is", null)
@@ -323,6 +337,7 @@ export async function syncMistakesFromPastRecordings(
     const pauses = Array.isArray(rec.pauses) ? (rec.pauses as unknown as PauseSegment[]) : [];
     const keys = await recordMistakesForRecording(supabase, {
       recordingId: rec.id,
+      sessionId: rec.session_id,
       userId,
       transcript: rec.transcript ?? "",
       durationSeconds: Number(rec.duration_seconds) || 1,

@@ -17,6 +17,20 @@ const nextConfig: NextConfig = {
       static: 180,
     },
   },
+  async redirects() {
+    return [
+      {
+        source: "/fix-mistakes",
+        destination: "/learn",
+        permanent: true,
+      },
+      {
+        source: "/fix-mistakes/:mistakeId",
+        destination: "/learn/patterns/:mistakeId",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {

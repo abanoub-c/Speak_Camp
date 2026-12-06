@@ -157,8 +157,8 @@ export const STARTER_MISTAKE_PRESETS: readonly StarterMistakePreset[] = [
   },
   {
     type: "pronunciation",
-    key: "pronunciation:th_sound",
-    title: "/θ/ and /ð/ ('th') pronunciation",
+    key: "pronunciation:sound_th",
+    title: "/θ/ & /ð/ ('th') sounds",
     explanation:
       "For English 'th' sounds (think, thank, this, brother), place the tip of your tongue lightly between your front teeth and let air flow smoothly instead of replacing it with /s/, /z/, /t/, or /d/.",
     examples: [

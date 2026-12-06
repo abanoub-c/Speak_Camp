@@ -336,8 +336,8 @@ export function MistakeDrillClient({ bundle }: MistakeDrillClientProps) {
       toast.error(res.error ?? "Could not delete mistake target.");
       return;
     }
-    toast.success("Removed from Fix Your Mistakes.");
-    router.push("/fix-mistakes");
+    toast.success("Removed pattern.");
+    router.push("/learn/patterns");
   }
 
   const statusMeta = STATUS_BADGE[status];
@@ -355,11 +355,11 @@ export function MistakeDrillClient({ bundle }: MistakeDrillClientProps) {
       {/* Top breadcrumb & controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          href="/fix-mistakes"
+          href="/learn/patterns"
           className="inline-flex items-center gap-1.5 text-[13px] font-medium text-text-muted transition-colors hover:text-text"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to Fix Mistakes
+          Back to Detected Patterns
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -966,7 +966,7 @@ export function MistakeDrillClient({ bundle }: MistakeDrillClientProps) {
                     {nextMistake ? (
                       <Button asChild variant="primary" size="sm">
                         <Link
-                          href={`/fix-mistakes/${nextMistake.id}`}
+                          href={`/learn/patterns/${nextMistake.id}`}
                           className="inline-flex items-center gap-1.5"
                         >
                           Next: {nextMistake.title.slice(0, 24)}

@@ -323,6 +323,305 @@ export type Database = {
           },
         ]
       }
+      lesson_attempts: {
+        Row: {
+          audio_path: string | null
+          created_at: string
+          feedback: string
+          id: string
+          improved_sentence: string
+          item_id: string
+          item_prompt: string
+          lesson_id: string
+          passed: boolean
+          review_id: string | null
+          score: number | null
+          step: string
+          transcript: string
+          user_id: string
+        }
+        Insert: {
+          audio_path?: string | null
+          created_at?: string
+          feedback?: string
+          id?: string
+          improved_sentence?: string
+          item_id: string
+          item_prompt?: string
+          lesson_id: string
+          passed?: boolean
+          review_id?: string | null
+          score?: number | null
+          step: string
+          transcript?: string
+          user_id: string
+        }
+        Update: {
+          audio_path?: string | null
+          created_at?: string
+          feedback?: string
+          id?: string
+          improved_sentence?: string
+          item_id?: string
+          item_prompt?: string
+          lesson_id?: string
+          passed?: boolean
+          review_id?: string | null
+          score?: number | null
+          step?: string
+          transcript?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lesson_attempts_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_attempts_review_id_fkey"
+            columns: ["review_id"]
+            isOneToOne: false
+            referencedRelation: "lesson_reviews"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lesson_focus_checks: {
+        Row: {
+          correct_uses: number
+          created_at: string
+          errors: number
+          examples: Json
+          id: string
+          lesson_id: string
+          local_date: string
+          recording_id: string
+          session_id: string
+          target_key: string
+          user_id: string
+        }
+        Insert: {
+          correct_uses?: number
+          created_at?: string
+          errors?: number
+          examples?: Json
+          id?: string
+          lesson_id: string
+          local_date: string
+          recording_id: string
+          session_id: string
+          target_key: string
+          user_id: string
+        }
+        Update: {
+          correct_uses?: number
+          created_at?: string
+          errors?: number
+          examples?: Json
+          id?: string
+          lesson_id?: string
+          local_date?: string
+          recording_id?: string
+          session_id?: string
+          target_key?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lesson_focus_checks_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_focus_checks_recording_id_fkey"
+            columns: ["recording_id"]
+            isOneToOne: false
+            referencedRelation: "recordings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_focus_checks_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "practice_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lesson_reviews: {
+        Row: {
+          after_recording_id: string | null
+          before_recording_id: string | null
+          created_at: string
+          due_date: string
+          good_use_dates: string[]
+          id: string
+          kind: string
+          lapses: number
+          last_reviewed_at: string | null
+          learned_at: string | null
+          lesson_id: string
+          mistake_id: string | null
+          relapse_count: number
+          status: string
+          step: number
+          target_key: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          after_recording_id?: string | null
+          before_recording_id?: string | null
+          created_at?: string
+          due_date: string
+          good_use_dates?: string[]
+          id?: string
+          kind: string
+          lapses?: number
+          last_reviewed_at?: string | null
+          learned_at?: string | null
+          lesson_id: string
+          mistake_id?: string | null
+          relapse_count?: number
+          status?: string
+          step?: number
+          target_key: string
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          after_recording_id?: string | null
+          before_recording_id?: string | null
+          created_at?: string
+          due_date?: string
+          good_use_dates?: string[]
+          id?: string
+          kind?: string
+          lapses?: number
+          last_reviewed_at?: string | null
+          learned_at?: string | null
+          lesson_id?: string
+          mistake_id?: string | null
+          relapse_count?: number
+          status?: string
+          step?: number
+          target_key?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lesson_reviews_after_recording_id_fkey"
+            columns: ["after_recording_id"]
+            isOneToOne: false
+            referencedRelation: "recordings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_reviews_before_recording_id_fkey"
+            columns: ["before_recording_id"]
+            isOneToOne: false
+            referencedRelation: "recordings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_reviews_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: true
+            referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_reviews_mistake_id_fkey"
+            columns: ["mistake_id"]
+            isOneToOne: false
+            referencedRelation: "mistakes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lessons: {
+        Row: {
+          carried_from_date: string | null
+          completed_at: string | null
+          content: Json
+          created_at: string
+          duration_seconds: number
+          growth_key: string | null
+          id: string
+          kind: string
+          local_date: string
+          mistake_id: string | null
+          provider: string
+          score: number | null
+          source: string
+          started_at: string | null
+          status: string
+          target_key: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          carried_from_date?: string | null
+          completed_at?: string | null
+          content?: Json
+          created_at?: string
+          duration_seconds?: number
+          growth_key?: string | null
+          id?: string
+          kind: string
+          local_date: string
+          mistake_id?: string | null
+          provider?: string
+          score?: number | null
+          source: string
+          started_at?: string | null
+          status?: string
+          target_key: string
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          carried_from_date?: string | null
+          completed_at?: string | null
+          content?: Json
+          created_at?: string
+          duration_seconds?: number
+          growth_key?: string | null
+          id?: string
+          kind?: string
+          local_date?: string
+          mistake_id?: string | null
+          provider?: string
+          score?: number | null
+          source?: string
+          started_at?: string | null
+          status?: string
+          target_key?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lessons_mistake_id_fkey"
+            columns: ["mistake_id"]
+            isOneToOne: false
+            referencedRelation: "mistakes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       level_test_items: {
         Row: {
           analysis: Json | null
@@ -554,6 +853,7 @@ export type Database = {
           mistake_id: string
           original: string
           recording_id: string | null
+          session_id: string | null
           user_id: string
         }
         Insert: {
@@ -564,6 +864,7 @@ export type Database = {
           mistake_id: string
           original?: string
           recording_id?: string | null
+          session_id?: string | null
           user_id: string
         }
         Update: {
@@ -574,6 +875,7 @@ export type Database = {
           mistake_id?: string
           original?: string
           recording_id?: string | null
+          session_id?: string | null
           user_id?: string
         }
         Relationships: [
@@ -591,10 +893,18 @@ export type Database = {
             referencedRelation: "recordings"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "mistake_occurrences_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "practice_sessions"
+            referencedColumns: ["id"]
+          },
         ]
       }
       mistakes: {
         Row: {
+          archived_at: string | null
           clean_sessions_since_practice: number
           consecutive_drill_passes: number
           created_at: string
@@ -602,11 +912,13 @@ export type Database = {
           examples: Json
           explanation: string
           id: string
+          impact: number
           key: string
           last_practiced_at: string | null
           last_seen_at: string
           mastered_at: string | null
           occurrences: number
+          pinned_next: boolean
           status: string
           title: string
           type: string
@@ -614,6 +926,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          archived_at?: string | null
           clean_sessions_since_practice?: number
           consecutive_drill_passes?: number
           created_at?: string
@@ -621,11 +934,13 @@ export type Database = {
           examples?: Json
           explanation?: string
           id?: string
+          impact?: number
           key: string
           last_practiced_at?: string | null
           last_seen_at?: string
           mastered_at?: string | null
           occurrences?: number
+          pinned_next?: boolean
           status?: string
           title: string
           type: string
@@ -633,6 +948,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          archived_at?: string | null
           clean_sessions_since_practice?: number
           consecutive_drill_passes?: number
           created_at?: string
@@ -640,11 +956,13 @@ export type Database = {
           examples?: Json
           explanation?: string
           id?: string
+          impact?: number
           key?: string
           last_practiced_at?: string | null
           last_seen_at?: string
           mastered_at?: string | null
           occurrences?: number
+          pinned_next?: boolean
           status?: string
           title?: string
           type?: string

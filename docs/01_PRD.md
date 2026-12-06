@@ -40,7 +40,8 @@ flowchart TD
     Shadowing --> AIVoice["AI 1-minute voice"]
     Repeat["Repeat Talk"] --> Category["Category tab: history + retest"]
     Repeat --> Session["Repeat Talk session 4/3/2"]
-    Fix["Fix Your Mistakes"] --> Drill["Mistake drill"]
+    Learn["Daily Lesson (/learn)"] --> LessonRun["5-step Lesson Runner"]
+    Learn --> Patterns["Detected Patterns & Extra Practice"]
     History["History"]
     Shop["Shop"]
     Profile["Profile & Settings"]
@@ -48,7 +49,7 @@ flowchart TD
   end
 ```
 
-**Navigation (sidebar desktop / bottom bar mobile):** Today · Practice (Shadowing, Repeat Talk) · Progress · Camps · Fix Mistakes · Shop · Profile. Bell icon (notifications) + points/level chip in the top bar.
+**Navigation (sidebar desktop / bottom bar mobile):** Today · Practice (Daily Lesson, Shadowing, Repeat Talk) · Level Test · Progress · Camps · History · Shop · Profile. Bell icon (notifications) + points/level chip in the top bar.
 
 ---
 
@@ -134,11 +135,18 @@ Technique based on Nation's **4/3/2** fluency activity: speak about the same top
 Runs on every recording. Full definitions in `docs/04_METRICS.md`. Core metrics:
 Words per minute · Long pauses · Filler words · Comfort score (1–5 self check) · Sentence structure · Pronunciation · Grammar — plus extended: articulation rate, mean length of run, pause ratio, lexical diversity, vocabulary level, self-corrections, coherence/topic relevance, and shadowing-specific metrics.
 
-### 3.9 Fix Your Mistakes (P1)
-- Every analysis extracts **mistakes** (grammar rule, mispronounced word/sound, filler habit, long-pause habit, structure issue). Mistakes are **grouped** by key (e.g. "Subject–verb agreement", "/θ/ in 'think'", "Overusing 'like'") with occurrence count and last-seen date.
-- Page shows top recurring problems ranked by frequency × recency. User **picks one problem** to fix.
-- **Drill page:** simple explanation, 3 correct examples, the user's own past wrong sentences with corrections, then **5–10 targeted practice items** (say the sentence / transform the sentence / speak 30 s using the target structure) evaluated by AI.
-- Status: `open` → `practicing` → `mastered` (mastered after 3 consecutive successful drill attempts **and** no recurrence in the next 3 sessions). Mastering awards points.
+### 3.9 Daily Lesson (formerly Fix Your Mistakes — Phase 12)
+- Instead of listing every detected slip, SpeakCamp turns mistake data + metric avoidance signals into **one focused ~6-minute Daily Lesson per day** (`/learn`, plus a card on Today).
+- **Clean pattern grouping:** Grammar errors are deduplicated per recording; pronunciation errors group by sound/stress category (e.g. `/v/ vs /b/`, primary word stress) rather than spawning one card per word; one-time slips are filtered out (`≥ 3` occurrences across `≥ 2` distinct sessions required); unseen patterns auto-archive after 30 days.
+- **Daily selection:** `priority = impact × frequency × readiness × recency × relapseBoost` (intelligibility impact weighted 1–3; 3-day cooldown; pinned patterns win; unfinished lessons carry over once). ~70% of lessons fix recurring patterns and ~30% teach high-value growth skills/chunks (linkers, complex clauses, pause bridges, filler swaps, collocations) matched to CEFR readiness.
+- **5-step focus-mode runner (`/learn/lesson/[lessonId]`):**
+  1. **Notice** — Learner's own sentence + audio clip.
+  2. **Try** — Self-correct aloud with a hint before seeing the answer.
+  3. **Learn** — 1–2 line plain rule or reusable chunk + 3 examples (+ Pronunciation Word Coach for sound lessons).
+  4. **Practice** — 5 spoken items **interleaved** with up to 2 due spaced-repetition reviews (1 / 3 / 7 / 14 / 30 days).
+  5. **Use it** — 60-second spontaneous free talk requiring the target.
+- **Free-speech graduation ("Learned"):** Normal Repeat Talk and Free Talk evaluations check up to 3 active focus targets inside the same AI analysis call and show a concise **Today's focus check** card at the top of Session Results. A target graduates to **Learned** (+30 pts) once used cleanly in free speech on **3 different local days** (with before/after audio on `/learn`). Relapses (≥ 2 errors after Learned) automatically re-enter spaced review.
+- **Detected Patterns & Extra Practice (`/learn/patterns`):** Qualified patterns shown by default (toggle for slips/archived), with "Make next lesson", "Not a mistake" soft-archive, and optional extra-practice drill studio (`/learn/patterns/[mistakeId]`). Old `/fix-mistakes` URLs redirect permanently to `/learn`.
 
 ### 3.10 Goals (P0)
 - Goals are set **per metric per camp** (also optional global goals in profile).
@@ -162,7 +170,8 @@ Words per minute · Long pauses · Filler words · Comfort score (1–5 self che
 | New personal best on a metric | +20 |
 | Streak milestone (7/30/100) | +50 / +200 / +500 |
 | Complete a camp | +200 |
-| Master a mistake | +30 |
+| Complete today's Daily Lesson | +10 |
+| Graduate a lesson to Learned (3 clean days) | +30 |
 
 - **Level curve:** points needed for level *L → L+1* = `100 + 50 × (L − 1)`. Titles (camp theme): 1–4 Camper · 5–9 Scout · 10–14 Trailblazer · 15–19 Ranger · 20–29 Guide · 30+ Summit Master. Level-up modal with confetti.
 - **Shop:** 

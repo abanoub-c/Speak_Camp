@@ -90,8 +90,11 @@ Speak_Camp/
 │  │  ├─ (app)/repeat-talk/[categoryId]/page.tsx
 │  │  ├─ (focus)/repeat-talk/session/[sessionId]/page.tsx   # full-focus layout
 │  │  ├─ (app)/sessions/[sessionId]/page.tsx                # results page (any type)
-│  │  ├─ (app)/fix-mistakes/page.tsx
-│  │  ├─ (app)/fix-mistakes/[mistakeId]/page.tsx
+│  │  ├─ (app)/learn/page.tsx             # Daily Lesson hub (replaces /fix-mistakes via 301)
+│  │  ├─ (app)/learn/patterns/page.tsx    # Qualified detected patterns library
+│  │  ├─ (app)/learn/patterns/[mistakeId]/page.tsx  # Optional extra practice drill
+│  │  ├─ (focus)/learn/lesson/[lessonId]/page.tsx   # Full-focus 5-step lesson runner
+│  │  ├─ api/lessons/[lessonId]/attempt/route.ts    # Spoken lesson & review attempt evaluator
 │  │  ├─ (app)/history/page.tsx
 │  │  ├─ (app)/shop/page.tsx
 │  │  ├─ (app)/notifications/page.tsx
@@ -187,8 +190,12 @@ erDiagram
 
 **metric_results** — *long format so any metric can be charted generically.* `recording_id nullable`, `session_id`, `user_id`, `camp_id nullable`, `metric_key text`, `value numeric`, `local_date date`, `exercise_type`. Index `(user_id, metric_key, local_date)`.
 
-**mistakes** — `user_id`, `type ('grammar','pronunciation','filler','pause','structure','vocabulary')`, `key text` (normalized, e.g. `grammar:subject_verb_agreement`), `title`, `explanation`, `occurrences int`, `last_seen_at`, `status ('open','practicing','mastered')`, `mastered_at`. Unique `(user_id, key)`.
-**mistake_occurrences** — `mistake_id`, `recording_id`, `original text`, `correction text`, `context text`.
+**mistakes** — `user_id`, `type`, `key` (normalized, with pronunciation grouped by sound/stress pattern), `title`, `explanation`, `occurrences int`, `impact smallint (1-3)`, `archived_at timestamptz`, `pinned_next bool`, `last_seen_at`, `status`. Unique `(user_id, key)`.
+**mistake_occurrences** — `mistake_id`, `recording_id`, `session_id`, `original text`, `correction text`, `context text`.
+**lessons** — `user_id`, `local_date date` (unique per user/day), `source ('fix','growth')`, `mistake_id nullable`, `growth_key nullable`, `target_key`, `kind ('grammar_rule','chunk','pronunciation','fluency')`, `title`, `content jsonb`, `provider`, `status ('ready','in_progress','completed','skipped')`, `carried_from_date`, `duration_seconds`, `score`.
+**lesson_reviews** — `user_id`, `lesson_id unique`, `mistake_id nullable`, `target_key`, `title`, `kind`, `step smallint (0-5)`, `due_date date`, `lapses int`, `status ('learning','learned','relapsed')`, `good_use_dates date[]`, `relapse_count int`, `learned_at`, `before_recording_id`, `after_recording_id`.
+**lesson_attempts** — `lesson_id`, `user_id`, `review_id nullable`, `step ('try','practice','review','use')`, `item_id`, `item_prompt`, `audio_path`, `transcript`, `passed bool`, `score`, `feedback`, `improved_sentence`.
+**lesson_focus_checks** — `user_id`, `lesson_id`, `recording_id` (unique pair), `session_id`, `target_key`, `local_date`, `correct_uses int`, `errors int`, `examples jsonb`.
 **drill_attempts** — `mistake_id`, `user_id`, `item_prompt`, `audio_path`, `transcript`, `passed bool`, `feedback`.
 
 **points_ledger** — `user_id`, `amount int` (+/−), `reason text` (`session_complete`, `goal_hit`, `purchase`, …), `ref_id uuid`.

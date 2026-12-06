@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
-  ArrowRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -16,7 +15,7 @@ import {
   Lightbulb,
   Loader2,
   Mic,
-  Plus,
+  Pin,
   RefreshCw,
   Repeat,
   RotateCcw,
@@ -46,6 +45,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { toast } from "@/components/ui/sonner";
 import { deleteSessionAction, updateSessionNotesAction } from "@/features/evaluation/actions";
 import type { SessionResultsBundle } from "@/features/evaluation/queries";
+import { pinPatternAsNextAction } from "@/features/lessons/actions";
+import { TodayFocusResult } from "@/features/lessons/components/TodayFocusResult";
 import { addMistakeTargetAction } from "@/features/mistakes/actions";
 import { normalizeMistakeIdentity } from "@/features/mistakes/lib/extract";
 import {
@@ -64,6 +65,7 @@ const EXERCISE_LABELS: Record<SessionExerciseType, string> = {
   repeat_talk: "Repeat Talk",
   shadowing: "Shadowing",
   read_aloud: "Read Aloud",
+  lesson: "Daily Lesson",
 };
 
 const PIPELINE_STAGES: Array<{ key: RecordingStatus; label: string }> = [
@@ -129,6 +131,10 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
   const [deleting, setDeleting] = React.useState(false);
   const [trackedMistakes, setTrackedMistakes] = React.useState(mistakeIdByKey);
   const [addingMistakeKey, setAddingMistakeKey] = React.useState<string | null>(null);
+  const [pinnedKeys, setPinnedKeys] = React.useState<Record<string, boolean>>({});
+  const [showOtherPatterns, setShowOtherPatterns] = React.useState(
+    bundle.focusChecks.length === 0,
+  );
 
   const recording = recordings[activeRoundIdx] ?? recordings[0] ?? null;
 
@@ -262,7 +268,7 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
     );
   }
 
-  async function handleAddPatternToMistakes(m: {
+  async function handleMakeNextLesson(m: {
     type: "grammar" | "pronunciation" | "filler" | "pause" | "structure" | "vocabulary";
     key: string;
     title: string;
@@ -271,28 +277,40 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
   }) {
     const identity = normalizeMistakeIdentity(m.type, m.key, m.title);
     setAddingMistakeKey(identity.key);
-    const res = await addMistakeTargetAction({
-      type: m.type,
-      key: identity.key,
-      title: identity.title,
-      explanation: "",
-      original: m.original,
-      correction: m.correction,
-      context: "",
-      recordingId: recording?.id ?? null,
-    });
-    setAddingMistakeKey(null);
+    try {
+      let mistakeId = trackedMistakes[identity.key]?.id;
+      if (!mistakeId) {
+        const created = await addMistakeTargetAction({
+          type: m.type,
+          key: identity.key,
+          title: identity.title,
+          explanation: "",
+          original: m.original,
+          correction: m.correction,
+          context: "",
+          recordingId: recording?.id ?? null,
+        });
+        if (!created.success || !created.data) {
+          toast.error(created.error ?? "Could not save this pattern.");
+          return;
+        }
+        mistakeId = created.data.mistakeId;
+        setTrackedMistakes((prev) => ({
+          ...prev,
+          [identity.key]: { id: mistakeId!, status: "open" },
+        }));
+      }
 
-    if (!res.success || !res.data) {
-      toast.error(res.error ?? "Could not add to Fix Your Mistakes.");
-      return;
+      const pinned = await pinPatternAsNextAction(mistakeId);
+      if (!pinned.ok) {
+        toast.error(pinned.error ?? "Could not pin as next lesson.");
+        return;
+      }
+      setPinnedKeys((prev) => ({ ...prev, [identity.key]: true }));
+      toast.success(`"${identity.title}" is set as your next Daily Lesson.`);
+    } finally {
+      setAddingMistakeKey(null);
     }
-
-    setTrackedMistakes((prev) => ({
-      ...prev,
-      [identity.key]: { id: res.data!.mistakeId, status: "open" },
-    }));
-    toast.success(`Added "${identity.title}" to Fix Your Mistakes.`);
   }
 
   async function handleRecomputeRepeatTalkSummary() {
@@ -619,6 +637,9 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
           )}
         </div>
       </Card>
+
+      {/* Daily Lesson Focus Check (shown at top when today's focus or active reviews were spotted) */}
+      <TodayFocusResult items={bundle.focusChecks} />
 
       {/* Repeat Talk Session-Level Fluency Gains + Round-by-Round ResultsTable */}
       {isRepeatTalk && recordings.length >= 2 && (
@@ -1136,70 +1157,85 @@ export function SessionResultsClient({ bundle, formattedDate }: SessionResultsCl
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Wrench className="h-5 w-5 text-m-grammar" aria-hidden="true" />
-                    <h2 className="text-[17px] font-semibold text-text">Patterns spotted</h2>
+                    <h2 className="text-[17px] font-semibold text-text">Other patterns noticed</h2>
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant="default">{analysis.ai.mistakes.length}</Badge>
                     <Link
-                      href="/fix-mistakes"
+                      href="/learn"
                       className="text-[12px] font-semibold text-primary hover:underline"
                     >
-                      Fix Mistakes
+                      Daily Lesson
                     </Link>
+                    {analysis.ai.mistakes.length > 0 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setShowOtherPatterns((v) => !v)}
+                        aria-expanded={showOtherPatterns}
+                      >
+                        {showOtherPatterns ? (
+                          <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </Button>
+                    )}
                   </div>
                 </div>
 
                 {analysis.ai.mistakes.length > 0 ? (
-                  <ul className="space-y-2.5">
-                    {analysis.ai.mistakes.map((m, idx) => {
-                      const identity = normalizeMistakeIdentity(m.type, m.key, m.title);
-                      const tracked = trackedMistakes[identity.key];
-                      const isAdding = addingMistakeKey === identity.key;
+                  showOtherPatterns ? (
+                    <ul className="space-y-2.5">
+                      {analysis.ai.mistakes.map((m, idx) => {
+                        const identity = normalizeMistakeIdentity(m.type, m.key, m.title);
+                        const isBusy = addingMistakeKey === identity.key;
+                        const isPinned = Boolean(pinnedKeys[identity.key]);
 
-                      return (
-                        <li
-                          key={`${m.key}-${idx}`}
-                          className="space-y-2 rounded-[var(--radius-sm)] border border-border bg-bg-subtle p-3 text-[13px]"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-text">{identity.title}</span>
-                            <Badge variant="default">{m.type}</Badge>
-                          </div>
-                          {m.original && m.correction && (
-                            <p className="text-[12px] text-text-muted">
-                              <span className="text-danger line-through">{m.original}</span>{" "}
-                              <span aria-hidden="true">→</span>{" "}
-                              <span className="font-medium text-accent">{m.correction}</span>
-                            </p>
-                          )}
-                          <div className="flex items-center justify-end pt-0.5">
-                            {tracked ? (
-                              <Button asChild size="sm" variant="secondary">
-                                <Link
-                                  href={`/fix-mistakes/${tracked.id}`}
-                                  className="inline-flex items-center gap-1"
-                                >
-                                  Drill this
-                                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                                </Link>
-                              </Button>
-                            ) : (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                loading={isAdding}
-                                onClick={() => void handleAddPatternToMistakes(m)}
-                                iconLeft={<Plus className="h-3.5 w-3.5" />}
-                              >
-                                Add to Fix Mistakes
-                              </Button>
+                        return (
+                          <li
+                            key={`${m.key}-${idx}`}
+                            className="space-y-2 rounded-[var(--radius-sm)] border border-border bg-bg-subtle p-3 text-[13px]"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-text">{identity.title}</span>
+                              <Badge variant="default">{m.type}</Badge>
+                            </div>
+                            {m.original && m.correction && (
+                              <p className="text-[12px] text-text-muted">
+                                <span className="text-danger line-through">{m.original}</span>{" "}
+                                <span aria-hidden="true">→</span>{" "}
+                                <span className="font-medium text-accent">{m.correction}</span>
+                              </p>
                             )}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                            <div className="flex items-center justify-end pt-0.5">
+                              {isPinned ? (
+                                <Badge variant="info">Pinned as next lesson</Badge>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  loading={isBusy}
+                                  onClick={() => void handleMakeNextLesson(m)}
+                                  iconLeft={<Pin className="h-3.5 w-3.5" />}
+                                >
+                                  Make this my next lesson
+                                </Button>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="text-[13px] text-text-muted">
+                      {analysis.ai.mistakes.length} pattern
+                      {analysis.ai.mistakes.length === 1 ? "" : "s"} logged quietly in the background
+                      for your Daily Lesson queue. Expand to inspect or pin one next.
+                    </p>
+                  )
                 ) : (
                   <p className="rounded-[var(--radius-md)] border border-dashed border-border p-4 text-[13px] text-text-muted">
                     Clean speaking! No major recurring mistake patterns were flagged in this clip.

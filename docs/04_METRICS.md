@@ -118,10 +118,11 @@ Reference transcripts: AI clips have the exact script; library videos use the tr
   "coherence": { "score": 0, "comment": "" },
   "contentIdeas": [""],
   "mistakes": [{ "type": "grammar|pronunciation|filler|structure|vocabulary", "key": "grammar:subject_verb_agreement", "title": "", "original": "", "correction": "" }],
-  "feedback": { "strengths": ["", "", ""], "improvements": ["", "", ""], "tip": "" }
+  "feedback": { "strengths": ["", "", ""], "improvements": ["", "", ""], "tip": "" },
+  "focusCheck": [{ "targetKey": "", "correctUses": [{ "text": "" }], "errors": [{ "original": "", "correction": "" }] }]
 }
 ```
-Prompt rules: transcript is **verbatim**; never "fix" the transcript; be strict but kind; use normalized snake_case mistake keys from a fixed list so mistakes group correctly.
+Prompt rules: transcript is **verbatim**; never "fix" the transcript; be strict but kind; use normalized snake_case mistake keys from a fixed list so mistakes group correctly. For Repeat Talk and Free Talk recordings with active Daily Lesson targets, `focusCheck` rides in the same analysis call and counts clean spontaneous uses vs. slips to drive 3-day free-speech graduation to **Learned**.
 
 ---
 

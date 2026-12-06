@@ -1,23 +1,13 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { ALLOWED_UPLOAD_MIME_TYPES, MAX_RECORDING_BYTES } from "@/features/evaluation/schemas";
-import { awardMistakeMasteredPoints } from "@/features/gamification/engine";
-import { applyDrillAttemptToMastery } from "@/features/mistakes/lib/mastery";
+import { runSpokenAttemptPipeline } from "@/features/lessons/server/spoken-attempt";
 import { evaluateDrillMetadataSchema, mistakeIdSchema } from "@/features/mistakes/schemas";
-import { AiConfigError, AiQuotaError, getDefaultAiProviderMode } from "@/lib/ai/models";
-import { evaluateDrillAttemptWithFallback } from "@/lib/ai/providers/mistake-drill";
-import { transcribeWithFallback } from "@/lib/ai/providers/stt";
+import { AiConfigError, AiQuotaError } from "@/lib/ai/models";
 import { getAudioFileExtension, normalizeAudioMimeType } from "@/lib/audio/recorder";
-import { calculateFillerMetrics, calculatePauseMetrics, countSpokenWords } from "@/lib/metrics";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
-import {
-  DEFAULT_FILLER_WORDS,
-  LONG_PAUSE_DEFAULT_MS,
-  type GamificationRewardSummary,
-  type MistakeStatus,
-  type MistakeType,
-} from "@/types/domain";
+import type { MistakeStatus, MistakeType } from "@/types/domain";
 
 export const maxDuration = 60;
 
@@ -27,12 +17,10 @@ interface RouteContext {
 
 /**
  * POST /api/mistakes/[mistakeId]/evaluate-drill
- * Receives a spoken drill audio recording + item metadata:
- * 1. Uploads audio to private `recordings` bucket (`{userId}/drills/{mistakeId}/{attemptId}.{ext}`).
- * 2. Runs verbatim STT (Gemini / Groq / Deepgram fallback).
- * 3. Evaluates spoken response against the targeted mistake & objective pause/filler metrics.
- * 4. Inserts `drill_attempts` row and advances mastery state (`open -> practicing -> mastered`).
- * 5. Awards +30 points via `awardMistakeMasteredPoints` if newly mastered.
+ * Extra-practice spoken drill evaluator powered by the shared `runSpokenAttemptPipeline`.
+ * Note (Phase 12): Mastery now graduates strictly via clean free-speech use across 3 different days
+ * (`lesson_reviews`), so extra-practice drills record `drill_attempts` + `last_practiced_at` without
+ * altering legacy mastery status.
  */
 export async function POST(request: Request, context: RouteContext) {
   if (!isSupabaseConfigured()) {
@@ -100,7 +88,6 @@ export async function POST(request: Request, context: RouteContext) {
 
   const meta = parsedMeta.data;
 
-  // Verify ownership of the mistake and load user speech settings
   const [{ data: mistake }, { data: profile }] = await Promise.all([
     supabase
       .from("mistakes")
@@ -126,83 +113,28 @@ export async function POST(request: Request, context: RouteContext) {
   const audioPath = `${user.id}/drills/${mistake.id}/${attemptId}.${ext}`;
   const audioBuffer = Buffer.from(await audioEntry.arrayBuffer());
 
-  // 1. Upload drill audio privately
-  const { error: uploadErr } = await supabase.storage
-    .from("recordings")
-    .upload(audioPath, audioBuffer, {
-      contentType: normalizedMime,
-      upsert: true,
-    });
-
-  if (uploadErr) {
-    return NextResponse.json(
-      { error: `Failed to store drill audio: ${uploadErr.message}` },
-      { status: 500 },
-    );
-  }
-
-  const mode = meta.provider ?? getDefaultAiProviderMode();
-  const longPauseMs = profile?.long_pause_ms ?? LONG_PAUSE_DEFAULT_MS;
-  const userFillerWords =
-    profile?.filler_words && profile.filler_words.length > 0
-      ? profile.filler_words
-      : [...DEFAULT_FILLER_WORDS];
-
   try {
-    // 2. Verbatim STT
-    const stt = await transcribeWithFallback(audioBuffer, normalizedMime, mode);
-    const transcript = stt.text.trim();
-
-    // 3. Objective pause & filler signals
-    const pauseStats = calculatePauseMetrics(
-      meta.pauses,
-      Math.max(0.5, meta.durationSeconds),
-      longPauseMs,
-    );
-    const wordCount = Math.max(1, countSpokenWords(transcript));
-    const fillerStats = calculateFillerMetrics({
-      transcript,
-      durationSec: Math.max(0.5, meta.durationSeconds),
-      wordCount,
-      userFillerWords,
+    const pipeline = await runSpokenAttemptPipeline({
+      supabase,
+      audioPath,
+      audioBuffer,
+      mimeType: normalizedMime,
+      durationSeconds: meta.durationSeconds,
+      pauses: meta.pauses,
+      longPauseMs: profile?.long_pause_ms,
+      userFillerWords: profile?.filler_words,
+      targetType: mistake.type as MistakeType,
+      targetKey: mistake.key,
+      targetTitle: mistake.title,
+      itemKind: meta.itemKind,
+      instruction: meta.instruction || "Speak clearly applying the target rule.",
+      itemPrompt: meta.itemPrompt,
+      targetAnswer: meta.targetAnswer,
+      providerMode: meta.provider,
     });
-
-    let targetFillerWord: string | null = null;
-    let fillerWordCount = fillerStats.fillers;
-
-    if (mistake.type === "filler" && mistake.key.startsWith("filler:")) {
-      const slug = mistake.key.slice("filler:".length).replace(/_/g, " ").trim();
-      if (slug && slug !== "frequent fillers") {
-        targetFillerWord = slug;
-        const escaped = slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const re = new RegExp(`\\b${escaped}\\b`, "gi");
-        fillerWordCount = (transcript.match(re) ?? []).length;
-      }
-    }
-
-    // 4. AI evaluation
-    const evaluation = await evaluateDrillAttemptWithFallback(
-      {
-        mistakeType: mistake.type as MistakeType,
-        mistakeKey: mistake.key,
-        mistakeTitle: mistake.title,
-        itemKind: meta.itemKind,
-        instruction: meta.instruction || "Speak clearly applying the target rule.",
-        itemPrompt: meta.itemPrompt,
-        targetAnswer: meta.targetAnswer,
-        transcript,
-        durationSeconds: meta.durationSeconds,
-        longPauseCount: pauseStats.longPauses,
-        longPauseThresholdMs: longPauseMs,
-        fillerWordCount,
-        targetFillerWord,
-      },
-      mode,
-    );
 
     const nowIso = new Date().toISOString();
 
-    // 5. Persist drill_attempts row
     const { data: insertedAttempt, error: attemptErr } = await supabase
       .from("drill_attempts")
       .insert({
@@ -213,10 +145,10 @@ export async function POST(request: Request, context: RouteContext) {
         item_prompt: meta.itemPrompt,
         target_answer: meta.targetAnswer,
         audio_path: audioPath,
-        transcript,
-        passed: evaluation.passed,
-        score: evaluation.score,
-        feedback: evaluation.feedback,
+        transcript: pipeline.transcript,
+        passed: pipeline.evaluation.passed,
+        score: pipeline.evaluation.score,
+        feedback: pipeline.evaluation.feedback,
       })
       .select("*")
       .single();
@@ -225,44 +157,15 @@ export async function POST(request: Request, context: RouteContext) {
       throw new Error(attemptErr?.message ?? "Could not save drill attempt.");
     }
 
-    // 6. Apply mastery transition (open -> practicing -> mastered)
-    const mastery = applyDrillAttemptToMastery(
-      {
-        status: mistake.status as MistakeStatus,
-        consecutive_drill_passes: mistake.consecutive_drill_passes,
-        clean_sessions_since_practice: mistake.clean_sessions_since_practice,
-        mastered_at: mistake.mastered_at,
-      },
-      evaluation.passed,
-      nowIso,
-    );
-
     await supabase
       .from("mistakes")
-      .update({
-        status: mastery.nextStatus,
-        consecutive_drill_passes: mastery.consecutiveDrillPasses,
-        clean_sessions_since_practice: mastery.cleanSessionsSincePractice,
-        last_practiced_at: nowIso,
-        mastered_at: mastery.masteredAt,
-      })
+      .update({ last_practiced_at: nowIso })
       .eq("id", mistake.id)
       .eq("user_id", user.id);
 
-    // 7. Award +30 mastery points if newly mastered
-    let gamification: GamificationRewardSummary | null = null;
-    if (mastery.newlyMastered) {
-      gamification = await awardMistakeMasteredPoints(user.id, mistake.id, mistake.title);
-    }
-
-    const { data: signed } = await supabase.storage
-      .from("recordings")
-      .createSignedUrl(audioPath, 3600);
-
-    revalidatePath("/", "layout");
-    revalidatePath("/fix-mistakes");
-    revalidatePath(`/fix-mistakes/${mistake.id}`);
-    revalidatePath("/today");
+    revalidatePath("/learn");
+    revalidatePath("/learn/patterns");
+    revalidatePath(`/learn/patterns/${mistake.id}`);
 
     return NextResponse.json({
       attempt: {
@@ -278,24 +181,23 @@ export async function POST(request: Request, context: RouteContext) {
         score: insertedAttempt.score,
         feedback: insertedAttempt.feedback,
         created_at: insertedAttempt.created_at,
-        signed_audio_url: signed?.signedUrl ?? null,
+        signed_audio_url: pipeline.signedAudioUrl,
       },
-      improvedSentence: evaluation.improvedSentence,
+      improvedSentence: pipeline.evaluation.improvedSentence,
       providers: {
-        stt: stt.provider,
-        evaluator: evaluation.provider,
+        stt: pipeline.sttProvider,
+        evaluator: pipeline.evaluation.provider,
       },
       mastery: {
-        status: mastery.nextStatus,
-        consecutiveDrillPasses: mastery.consecutiveDrillPasses,
-        cleanSessionsSincePractice: mastery.cleanSessionsSincePractice,
-        masteredAt: mastery.masteredAt,
-        newlyMastered: mastery.newlyMastered,
+        status: mistake.status as MistakeStatus,
+        consecutiveDrillPasses: mistake.consecutive_drill_passes,
+        cleanSessionsSincePractice: mistake.clean_sessions_since_practice,
+        masteredAt: mistake.mastered_at,
+        newlyMastered: false,
       },
-      gamification,
+      gamification: null,
     });
   } catch (err) {
-    // Clean up orphaned audio on error
     await supabase.storage.from("recordings").remove([audioPath]).catch(() => undefined);
 
     if (err instanceof AiConfigError) {

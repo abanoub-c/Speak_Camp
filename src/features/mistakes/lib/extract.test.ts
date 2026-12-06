@@ -81,8 +81,8 @@ describe("extractMistakesFromRecording", () => {
       ],
       grammarErrors: [
         {
-          original: "He go to work",
-          correction: "He goes to work",
+          original: "He go to work.",
+          correction: "He goes to the office",
           category: "subject-verb agreement",
           explanation: "Use third-person singular -es with 'he'.",
         },
@@ -121,12 +121,15 @@ describe("extractMistakesFromRecording", () => {
     });
     analysis.pronunciation.mispronouncedWords = [
       { word: "thought", accuracy: 45, issue: "/θ/ sounded like /s/" },
+      { word: "think", accuracy: 48, issue: "/θ/ replaced by /s/" },
+      { word: "very", accuracy: 50, issue: "/v/ sounded like /b/", sound: "v_b" },
+      { word: "video", accuracy: 52, issue: "/v/ sounded like /b/", sound: "v_b" },
       { word: "clear", accuracy: 82 },
     ];
 
     const grouped = extractMistakesFromRecording({
       analysis,
-      transcript: "I like thought it was like really cool and like worth trying.",
+      transcript: "I like thought it was like really cool and like worth trying very good video.",
       durationSeconds: 45,
       longPausesCount: 5,
       longPausesPerMin: 6.7,
@@ -134,8 +137,13 @@ describe("extractMistakesFromRecording", () => {
     });
 
     const keys = grouped.map((g) => g.key);
-    expect(keys).toContain("pronunciation:thought");
+    expect(keys).toContain("pronunciation:sound_th");
+    expect(keys).toContain("pronunciation:sound_v_b");
+    expect(keys).not.toContain("pronunciation:thought");
     expect(keys).not.toContain("pronunciation:clear");
+    expect(grouped.find((g) => g.key === "pronunciation:sound_v_b")?.occurrences).toHaveLength(2);
+    expect(grouped.find((g) => g.key === "pronunciation:sound_v_b")?.impact).toBe(3);
+    expect(grouped.find((g) => g.key === "pronunciation:sound_th")?.impact).toBe(1);
     expect(keys).toContain("filler:like");
     expect(keys).toContain("pause:long_hesitations");
     expect(keys).toContain("structure:run_on_sentences");

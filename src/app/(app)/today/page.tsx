@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCampCompletionSummary, getUserCamps } from "@/features/camps/queries";
 import { getTodayPracticeSummaries } from "@/features/evaluation/queries";
-import { getTopActiveMistakeSummary } from "@/features/mistakes/queries";
+import { getTodayLessonSummary } from "@/features/lessons/queries";
 import { getCurrentUserData } from "@/features/profile/queries";
 import { CurrentCampCard } from "@/features/today/components/CurrentCampCard";
 import { LevelProgressStrip } from "@/features/today/components/LevelProgressStrip";
 import { QuickStartGrid } from "@/features/today/components/QuickStartGrid";
 import { QuoteCard } from "@/features/today/components/QuoteCard";
 import { StreakCard } from "@/features/today/components/StreakCard";
+import { TodayLessonCard } from "@/features/today/components/TodayLessonCard";
 import { TodayTasksCard } from "@/features/today/components/TodayTasksCard";
 import { resolveDailyQuotes } from "@/features/today/lib/quotes";
 import {
@@ -32,11 +33,11 @@ export default async function TodayPage() {
   const { profile, stats } = userData;
   const localToday = getLocalToday(profile.timezone);
 
-  const [camps, dbQuotes, todaySessionsRaw, mistakeSummary] = await Promise.all([
+  const [camps, dbQuotes, todaySessionsRaw, todayLessonSummary] = await Promise.all([
     getUserCamps(profile.timezone),
     getQuotes(),
     getTodayPracticeSummaries(localToday),
-    getTopActiveMistakeSummary(),
+    getTodayLessonSummary(localToday),
   ]);
 
   const campExerciseSessions = todaySessionsRaw.filter(
@@ -91,11 +92,17 @@ export default async function TodayPage() {
         completedDateKeys={featuredCompletion?.completedDateKeys ?? []}
       />
 
+      {/* Row 2b: Today's Daily Lesson (practice only, lazy generation, no charts) */}
+      <TodayLessonCard summary={todayLessonSummary} />
+
       {/* Row 3: Today's practice checklist (from active camps) */}
       <TodayTasksCard result={todayTasks} />
 
       {/* Row 4: Quick start free practice buttons */}
-      <QuickStartGrid mistakeSummary={mistakeSummary} />
+      <QuickStartGrid
+        lessonTitle={todayLessonSummary.lesson?.title ?? null}
+        learnedCount={todayLessonSummary.learnedCount}
+      />
 
       {/* Row 5: Small points & level progress strip */}
       <LevelProgressStrip

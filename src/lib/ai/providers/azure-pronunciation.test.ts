@@ -93,6 +93,7 @@ describe("AzurePronunciationProvider helpers", () => {
         word: "think",
         accuracy: 52,
         issue: "Weak sound /th/ (38% accuracy)",
+        sound: "th",
       },
       {
         word: "three",

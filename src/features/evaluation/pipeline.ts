@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getActiveFocusTargets, type ActiveFocusTargetWithLesson } from "@/features/lessons/queries";
 import { joinTranscriptCues } from "@/features/shadowing/lib/youtube";
 import { getDefaultAiProviderMode } from "@/lib/ai/models";
 import { analyzeTranscriptWithFallback } from "@/lib/ai/providers/analysis";
@@ -168,6 +169,12 @@ export async function runEvaluationPipeline(
     // Stage 2: Analyzing (LLM CAF analysis + Pronunciation in parallel)
     await updateEvaluationStage(supabase, recording.id, session.id, "analyzing", parentSessionHint);
 
+    // Load up to 3 active Daily Lesson focus targets for spontaneous speech sessions (zero extra AI calls)
+    let activeFocusTargets: ActiveFocusTargetWithLesson[] = [];
+    if (session.exercise_type === "repeat_talk" || session.exercise_type === "free_talk") {
+      activeFocusTargets = await getActiveFocusTargets(supabase, userId, session.local_date);
+    }
+
     const [analysisExec, pronunciation] = await Promise.all([
       analyzeTranscriptWithFallback(
         {
@@ -175,6 +182,7 @@ export async function runEvaluationPipeline(
           topic: session.topic,
           userCefrLevel,
           fillerWords,
+          ...(activeFocusTargets.length > 0 ? { focusTargets: activeFocusTargets } : {}),
         },
         mode,
       ),
@@ -260,7 +268,7 @@ export async function runEvaluationPipeline(
       },
     };
 
-    // Stage 4: Persist metrics, fused pauses, mistakes, mark done, and run gamification awards
+    // Stage 4: Persist metrics, fused pauses, mistakes, focus checks, mark done, and run gamification awards
     const gamification = await persistCompletedEvaluation(supabase, {
       recordingId: recording.id,
       sessionId: session.id,
@@ -276,6 +284,7 @@ export async function runEvaluationPipeline(
       analysis: storedAnalysis,
       metricEntries,
       wasAlreadyDone,
+      activeFocusTargets,
     });
 
     return {

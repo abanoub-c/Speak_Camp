@@ -11,6 +11,8 @@ test.describe("SpeakCamp — Production Smoke, Security & Accessibility", () => 
       "/camps/new",
       "/shadowing",
       "/repeat-talk",
+      "/learn",
+      "/learn/patterns",
       "/fix-mistakes",
       "/history",
       "/shop",

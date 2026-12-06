@@ -171,6 +171,9 @@ All built on shadcn/ui primitives, restyled with tokens. Location: `src/componen
 - **`<VideoCard>`**, **`<YouTubePlayer>`** (IFrame API wrapper with speed, A-B loop, seek events), **`<AudioPlayer>`** (waveform, speed, loop).
 - **`<ComfortPicker>`** — 5 large emoji buttons 😣 😕 😐 🙂 😄 with labels 1–5.
 - **`<ResultsTable>`** — rounds as columns, metrics as rows, deltas between rounds.
+- **`<TodayLessonCard>`** — Today page card (between Current Camp and Today's Tasks) showing today's 6-minute Daily Lesson, source badge (`From your mistakes` / `New skill`), due-review pill, and Start/Continue/Review CTA (lazy-loaded with skeleton; zero charts).
+- **`<LessonStepper>`** — 5 numbered progress pills (`1 Notice · 2 Try · 3 Learn · 4 Practice · 5 Use it`) for the focus-mode Daily Lesson runner.
+- **`<TodayFocusResult>`** — compact focus-check banner at the top of Session Results showing clean-use count (`X / Y clean`), `X/3 clean days` graduation progress, and expandable verbatim examples.
 
 ### 6.4 Gamification
 - **`<PointsChip>`** (coin icon + balance), **`<LevelChip>`** (level number in small ring showing progress to next level), **`<LevelUpModal>`**, **`<ShopItemCard>`** (preview, price, owned/equipped state), **`<ThemePreview>`** (mini app mock in theme colors), **`<BadgeMedal>`**.

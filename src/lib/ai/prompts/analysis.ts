@@ -1,8 +1,16 @@
+export interface AnalysisFocusTarget {
+  targetKey: string;
+  label: string;
+  targetForms?: readonly string[];
+  avoidForms?: readonly string[];
+}
+
 export interface AnalysisPromptContext {
   transcript: string;
   topic?: string;
   userCefrLevel?: string;
   fillerWords: readonly string[];
+  focusTargets?: readonly AnalysisFocusTarget[];
 }
 
 export const ANALYSIS_SYSTEM_PROMPT = `You are SpeakCamp's English speaking coach and linguistic evaluator (CAF framework: Complexity, Accuracy, Fluency).
@@ -30,10 +38,33 @@ export function buildAnalysisUserPrompt(ctx: AnalysisPromptContext): string {
     ? `Learner self-assessed CEFR level: ${ctx.userCefrLevel}`
     : "Learner self-assessed CEFR level: B1";
   const fillerLine = `User filler word watch-list: ${ctx.fillerWords.join(", ")}`;
+  const focusBlock =
+    ctx.focusTargets && ctx.focusTargets.length > 0
+      ? `\nActive daily lesson focus targets to check specifically in this transcript (include "focusCheck" in your JSON with one entry per targetKey listed below):\n${ctx.focusTargets
+          .map((t) => {
+            const extras = [
+              t.targetForms && t.targetForms.length > 0
+                ? `good forms: ${t.targetForms.join(", ")}`
+                : "",
+              t.avoidForms && t.avoidForms.length > 0
+                ? `avoid: ${t.avoidForms.join(", ")}`
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" | ");
+            return `- targetKey="${t.targetKey}" (${t.label}${extras ? `; ${extras}` : ""})`;
+          })
+          .join("\n")}\nFor each focus target, list verbatim phrases where the learner used it correctly in "correctUses" and verbatim slips where they got it wrong in "errors". If the target was not attempted at all, return empty arrays for both.\n`
+      : "";
+
+  const focusShapeLine =
+    ctx.focusTargets && ctx.focusTargets.length > 0
+      ? `,\n  "focusCheck": [{ "targetKey": "", "correctUses": [{ "text": "" }], "errors": [{ "original": "", "correction": "" }] }]`
+      : "";
 
   return `${topicLine}
 ${levelLine}
-${fillerLine}
+${fillerLine}${focusBlock}
 
 Verbatim transcript:
 """
@@ -51,7 +82,7 @@ Return ONLY a JSON object with this exact shape:
   "coherence": { "score": 0, "comment": "" },
   "contentIdeas": [""],
   "mistakes": [{ "type": "grammar|pronunciation|filler|pause|structure|vocabulary", "key": "grammar:subject_verb_agreement", "title": "", "original": "", "correction": "" }],
-  "feedback": { "strengths": ["", "", ""], "improvements": ["", "", ""], "tip": "" }
+  "feedback": { "strengths": ["", "", ""], "improvements": ["", "", ""], "tip": "" }${focusShapeLine}
 }`;
 }
 
@@ -78,7 +109,7 @@ Score each dimension from 0 to 100:
 - pronAccuracy: phoneme and vowel/consonant articulation accuracy
 - pronFluency: smooth phrasing, connected speech, natural flow
 - pronProsody: stress, rhythm, and intonation naturalness
-- mispronouncedWords: list only words clearly mispronounced or hard to understand (accuracy < 60), with a brief pronunciation issue hint (e.g., "/θ/ sounded like /s/").
+- mispronouncedWords: list only words clearly mispronounced or hard to understand (accuracy < 60), with a brief pronunciation issue hint (e.g., "/θ/ sounded like /s/") and "sound" chosen from [th, v_b, r_l, p_b, short_long_vowel, word_stress, final_consonant, consonant_cluster, other].
 
 Return ONLY JSON matching the schema.`;
 }

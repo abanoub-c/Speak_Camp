@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { getSessionFocusChecks, type SessionFocusCheckDisplay } from "@/features/lessons/queries";
 import { getUserMistakeIdByKeyMap } from "@/features/mistakes/queries";
 import { getConfiguredAiProviders, type ConfiguredAiProviders } from "@/lib/ai/models";
 import { formatDateKeyShort } from "@/lib/date/camp-days";
@@ -56,6 +57,7 @@ export interface SessionResultsBundle {
   userFillerWords: string[];
   userTimezone: string;
   mistakeIdByKey: Record<string, { id: string; status: MistakeStatus }>;
+  focusChecks: SessionFocusCheckDisplay[];
 }
 
 function mapSessionRow(row: SessionRow): PracticeSession {
@@ -265,7 +267,7 @@ export const getSessionResults = cache(
       };
     }
 
-    const [recordingsWithUrls, mistakeIdByKey] = await Promise.all([
+    const [recordingsWithUrls, mistakeIdByKey, focusChecks] = await Promise.all([
       Promise.all(
         (recordingRows ?? []).map(async (rec) => {
           let signedUrl: string | null = null;
@@ -279,6 +281,7 @@ export const getSessionResults = cache(
         }),
       ),
       getUserMistakeIdByKeyMap(),
+      getSessionFocusChecks(supabase, user.id, sessionRow.id),
     ]);
 
     return {
@@ -297,6 +300,7 @@ export const getSessionResults = cache(
       userFillerWords: profile?.filler_words ?? [],
       userTimezone: profile?.timezone ?? "UTC",
       mistakeIdByKey,
+      focusChecks,
     };
   },
 );

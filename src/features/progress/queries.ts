@@ -28,6 +28,7 @@ const EXERCISE_LABELS: Record<SessionExerciseType, string> = {
   repeat_talk: "Repeat Talk",
   free_talk: "Free Talk",
   read_aloud: "Read Aloud",
+  lesson: "Daily Lesson",
 };
 
 const CHARTABLE_METRIC_KEYS: readonly string[] = [...TRACKABLE_METRIC_KEYS];

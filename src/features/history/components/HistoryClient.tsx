@@ -16,6 +16,7 @@ import {
   Filter,
   Headphones,
   History as HistoryIcon,
+  Lightbulb,
   Loader2,
   Mic,
   Play,
@@ -66,6 +67,7 @@ const EXERCISE_META: Record<
   repeat_talk: { label: "Repeat Talk", icon: Repeat, colorVar: "var(--m-wpm)" },
   free_talk: { label: "Free Talk", icon: Mic, colorVar: "var(--primary)" },
   read_aloud: { label: "Read Aloud", icon: BookOpen, colorVar: "var(--accent)" },
+  lesson: { label: "Daily Lesson", icon: Lightbulb, colorVar: "var(--m-grammar)" },
 };
 
 const RANGE_OPTIONS: Array<{ value: "all" | "7d" | "30d" | "90d"; label: string }> = [

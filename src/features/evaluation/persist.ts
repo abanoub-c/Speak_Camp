@@ -1,9 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { awardGamificationForSession } from "@/features/gamification/engine";
-import {
-  reconcileMistakeCleanSessions,
-  recordMistakesForRecording,
-} from "@/features/mistakes/persist";
+import type { ActiveFocusTargetWithLesson } from "@/features/lessons/queries";
+import { persistFocusChecksAndGraduate } from "@/features/lessons/service";
+import { recordMistakesForRecording } from "@/features/mistakes/persist";
 import type { MetricResultEntry } from "@/lib/metrics";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database, Json } from "@/types/database";
@@ -85,6 +84,7 @@ export interface PersistCompletedEvaluationInput {
   analysis: StoredRecordingAnalysis;
   metricEntries: MetricResultEntry[];
   wasAlreadyDone: boolean;
+  activeFocusTargets?: readonly ActiveFocusTargetWithLesson[];
 }
 
 export async function persistCompletedEvaluation(
@@ -182,6 +182,7 @@ export async function persistCompletedEvaluation(
   try {
     await recordMistakesForRecording(supabase, {
       recordingId: input.recordingId,
+      sessionId: input.sessionId,
       userId: input.userId,
       transcript: input.transcript ?? "",
       durationSeconds: input.durationSeconds,
@@ -229,33 +230,40 @@ export async function persistCompletedEvaluation(
       exerciseType: input.exerciseType,
     });
 
-    // Reconcile clean-session mastery counters for practicing mistakes once on first session completion.
-    if (!wasSessionAlreadyDone && !input.wasAlreadyDone) {
+    // Persist Daily Lesson focus checks & graduate skills proven across 3 different days (+30 pts).
+    // (Replaces legacy drill-based reconcileMistakeCleanSessions in Phase 12.)
+    if (
+      input.activeFocusTargets &&
+      input.activeFocusTargets.length > 0 &&
+      input.analysis.ai.focusCheck &&
+      input.analysis.ai.focusCheck.length > 0
+    ) {
       try {
-        const { newlyMasteredRewards } = await reconcileMistakeCleanSessions(
-          supabase,
-          input.userId,
-          input.sessionId,
-        );
-        if (newlyMasteredRewards.length > 0) {
-          for (const masteryReward of newlyMasteredRewards) {
-            if (!gamification) {
-              gamification = masteryReward;
-            } else {
-              gamification.totalPointsAwarded += masteryReward.totalPointsAwarded;
-              gamification.breakdown.push(...masteryReward.breakdown);
-              gamification.newBalance = masteryReward.newBalance;
-              gamification.newLifetimePoints = masteryReward.newLifetimePoints;
-              if (masteryReward.newLevel > gamification.newLevel) {
-                gamification.newLevel = masteryReward.newLevel;
-                gamification.newLevelTitle = masteryReward.newLevelTitle;
-                gamification.leveledUp = true;
-              }
+        const { newlyLearnedRewards } = await persistFocusChecksAndGraduate(supabase, {
+          userId: input.userId,
+          recordingId: input.recordingId,
+          sessionId: input.sessionId,
+          localDate: input.localDate,
+          activeTargets: input.activeFocusTargets,
+          focusCheck: input.analysis.ai.focusCheck,
+        });
+        for (const learnedReward of newlyLearnedRewards) {
+          if (!gamification) {
+            gamification = learnedReward;
+          } else {
+            gamification.totalPointsAwarded += learnedReward.totalPointsAwarded;
+            gamification.breakdown.push(...learnedReward.breakdown);
+            gamification.newBalance = learnedReward.newBalance;
+            gamification.newLifetimePoints = learnedReward.newLifetimePoints;
+            if (learnedReward.newLevel > gamification.newLevel) {
+              gamification.newLevel = learnedReward.newLevel;
+              gamification.newLevelTitle = learnedReward.newLevelTitle;
+              gamification.leveledUp = true;
             }
           }
         }
       } catch {
-        // Non-fatal if Phase 9 tables are not created yet.
+        // Non-fatal if Phase 12 tables are not created yet.
       }
     }
   }

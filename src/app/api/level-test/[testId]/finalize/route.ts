@@ -58,7 +58,8 @@ export async function POST(request: Request, context: RouteContext) {
     revalidatePath(`/level-test/${testId}`);
     revalidatePath("/profile");
     revalidatePath("/progress");
-    revalidatePath("/fix-mistakes");
+    revalidatePath("/learn");
+    revalidatePath("/learn/patterns");
 
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {

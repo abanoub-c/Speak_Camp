@@ -129,7 +129,8 @@ export async function POST(request: Request, context: RouteContext) {
     revalidatePath(`/sessions/${result.sessionId}`);
     revalidatePath("/today");
     revalidatePath("/progress");
-    revalidatePath("/fix-mistakes");
+    revalidatePath("/learn");
+    revalidatePath("/learn/patterns");
     revalidatePath("/history");
 
     return NextResponse.json({

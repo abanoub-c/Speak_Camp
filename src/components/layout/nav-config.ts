@@ -2,7 +2,7 @@ import {
   Home,
   Headphones,
   Repeat,
-  Wrench,
+  Lightbulb,
   GraduationCap,
   LineChart,
   Tent,
@@ -26,9 +26,9 @@ export const PRIMARY_NAV: NavItem[] = [
 ];
 
 export const PRACTICE_NAV: NavItem[] = [
+  { href: "/learn", label: "Daily Lesson", icon: Lightbulb, section: "practice" },
   { href: "/shadowing", label: "Shadowing", icon: Headphones, section: "practice" },
   { href: "/repeat-talk", label: "Repeat Talk", icon: Repeat, section: "practice" },
-  { href: "/fix-mistakes", label: "Fix Mistakes", icon: Wrench, section: "practice" },
 ];
 
 export const TRACK_NAV: NavItem[] = [
